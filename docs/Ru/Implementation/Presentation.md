@@ -1,0 +1,300 @@
+# Presentation-слой
+
+Версия: v0.7  
+Обновлено: 14.11.2026
+
+---
+
+## 1. Ввод
+
+Файл: `Assets/Hunter/Scripts/Presentation/Input/InputBridge.cs`  
+Атрибут: `[DefaultExecutionOrder(100)]`
+
+`InputBridge` — единственное место, где читается Input System. ECS-системы не обращаются к вводу напрямую.
+
+Используется ассет `Assets/Hunter/Input/HunterInputActions.inputactions`, карта действий `Hunter`.
+
+| Действие | Тип | Привязка | Поле `PlayerInput` |
+|---|---|---|---|
+| `Move` | Value (Vector2) | WASD | `Move` |
+| `Aim` | PassThrough (Vector2) | позиция мыши | `Aim` (мировые координаты) |
+| `Attack` | Button | ЛКМ | `AttackHeld` |
+| `Ability` | Button | ПКМ, Space | `AbilityPressed` |
+| `Exit` | Button | Esc | `ExitPressed` |
+
+Особенности:
+
+- `Aim` переводится из экранных координат в мировые через камеру.
+- `AttackHeld` — удержание, обычная атака повторяется по кулдауну.
+- `AbilityPressed` — только нажатие в текущем кадре.
+- Сущность игрока ищется по `PlayerTag` и кэшируется; при уничтожении ищется заново.
+- Если `InputActionAsset` не назначен, компонент пишет ошибку и отключается.
+
+---
+
+## 2. Синхронизация представлений
+
+Файл: `Assets/Hunter/Scripts/Presentation/Views/ViewSyncSystem.cs`  
+Группа: `PresentationSystemGroup`
+
+Система только читает ECS.
+
+### 2.1 Что делает
+
+1. Запрашивает все сущности с `ViewId` и `LocalTransform`.
+2. По `ViewId` берёт prefab из `ViewPrefabRegistry`.
+3. Создаёт GameObject, если для сущности ещё нет представления.
+4. Обновляет позицию `Transform` из `LocalTransform.Position`.
+5. Подсвечивает спрайт по состоянию сущности и умножает цвет на `ViewTint`, если он есть.
+6. Применяет `ViewScale` к `localScale` представления (по умолчанию 1).
+7. Возвращает представления уничтоженных сущностей в пул.
+
+### 2.2 Пул
+
+- Пул ведётся отдельно для каждого `ViewId`.
+- При уничтожении сущности GameObject не удаляется, а деактивируется и попадает в пул.
+- При повторном использовании объект активируется.
+- Имя объекта: `<имя prefab>_<ViewId>`.
+
+### 2.3 Визуальные состояния
+
+| Состояние сущности | Базовый цвет спрайта |
+|---|---|
+| Обычное | Белый |
+| `HitFlash.Timer > 0` | Красноватый |
+| Есть `DeadTag` | Белый с прозрачностью 0.35 |
+| Спринтер в `Telegraph` | Пульсация белого и голубого (`TelegraphPulseSpeed = 12`) |
+| Спринтер в `Dash` | Бледно-жёлтый |
+| Спринтер в `Recover` | Приглушённый голубовато-серый |
+
+Приоритет: смерть → попадание → состояние спринтера → обычное состояние. Поверх базового цвета умножается `ViewTint`, если компонент есть у сущности; альфа тоже перемножается. Так один prefab манекена отображается красным у снежного зверя, синеватым у северного стрелка, жёлтым у снаряда и зелёным у ресурса.
+
+Цвета спринтера задаёт `ResolveSprinterColor`: `Telegraph` пульсирует через `Mathf.PingPong`, `Dash` и `Recover` имеют постоянные цвета. Это единственный телеграф рывка, отдельных эффектов и анимаций нет. Вторая фаза босса не меняет базовый цвет: её оттенок приходит через `ViewTint`, который выставляет `BossPhaseSystem`.
+
+### 2.4 Реестр prefab-ов
+
+Файл: `Assets/Hunter/Scripts/Presentation/Views/ViewPrefabRegistry.cs`  
+Ассет: `Assets/Hunter/Config/ViewPrefabRegistry.asset`
+
+`ViewPrefabRegistry` — `ScriptableObject` с массивом prefab-ов. Индекс массива равен `ViewId`.
+
+| `ViewId` | Константа | Prefab | Отличие в сцене |
+|---|---|---|---|
+| 0 | `ViewIds.Player` | `Player_Berserker.prefab` | — |
+| 1 | `ViewIds.TrainingDummy` | `TrainingDummy.prefab` | — |
+| 2 | `ViewIds.SnowBeast` | `TrainingDummy.prefab` | `ViewTint` красноватый, масштаб 1 |
+| 3 | `ViewIds.NorthernShooter` | `TrainingDummy.prefab` | `ViewTint` синеватый |
+| 4 | `ViewIds.Projectile` | `TrainingDummy.prefab` | `ViewTint` жёлтый, `ViewScale = 0.3` |
+| 5 | `ViewIds.Resource` | `TrainingDummy.prefab` | `ViewTint` зелёный, `ViewScale = 0.35` |
+| 6 | `ViewIds.Sprinter` | `Enemy_Sprinter.prefab` | Собственный спрайт 16×16, цвет этапов рывка |
+| 7 | `ViewIds.Boss` | `Enemy_Boss.prefab` | Собственный спрайт 32×32, `ViewTint` меняется во второй фазе |
+
+Индексы 1–5 указывают на `TrainingDummy.prefab`, различие задаётся `ViewTint` и `ViewScale`. Для спринтера (M5) и босса (M5) созданы отдельные prefab-ы с собственными спрайтами. Пул представлений ведётся отдельно для каждого `ViewId`, поэтому у каждого типа свой набор объектов.
+
+Если prefab для `ViewId` не найден, система пишет ошибку и пропускает сущность.
+
+### 2.5 Как добавить новый тип представления
+
+1. Добавить константу в `Hunter.Core/ViewIds.cs`.
+2. Создать prefab в `Assets/Hunter/Prefabs/Views`.
+3. Увеличить массив `_prefabs` в `ViewPrefabRegistry.asset` и назначить prefab по нужному индексу.
+4. Выдать создаваемой сущности `ViewId` с этой константой и `LocalTransform`.
+5. Если нужен цвет или масштаб, добавить сущности `ViewTint` и/или `ViewScale`.
+
+---
+
+## 3. Отладочный вывод в консоль
+
+### 3.1 Кошелёк ресурсов
+
+Файл: `Assets/Hunter/Scripts/Presentation/Diagnostics/WalletLogSystem.cs`  
+Группа: `PresentationSystemGroup`
+
+Отладочная система только читает `ResourceWallet` и печатает каждое изменение баланса.
+
+- Первое прочитанное значение считается стартовым балансом и не печатается.
+- При изменении в консоль уходит строка вида `[Wallet] 7 -> 10 (+3)`.
+- Если баланс не менялся, кадр пропускается.
+
+Вывод сделан в managed-слое, потому что `PickupSystem` собирается Burst-компилятором, а `Debug.Log` внутри неё недоступен. Система не создаётся вручную: её создаёт ECS-мир вместе с остальными системами сборки `Hunter.Presentation`.
+
+### 3.2 Фаза и волна охоты
+
+Файл: `Assets/Hunter/Scripts/Presentation/Diagnostics/HuntLogSystem.cs`  
+Группа: `PresentationSystemGroup`
+
+Печатает смену фазы `HuntState` и номер волны:
+
+- `[Hunt] старт: фаза Preparing, волн 5` — первое прочитанное состояние;
+- `[Hunt] фаза Preparing -> UpgradeSelection, волна 1/5`;
+- `[Hunt] фаза UpgradeSelection -> WaveActive, волна 1/5`;
+- `[Hunt] волна 2/5`.
+
+В фазе `UpgradeSelection` печатается будущая волна (`PendingWaveNumber`), поэтому строка совпадает с HUD. Журнал оставлен как диагностика, хотя номер волны уже выведен на экран.
+
+---
+
+## 4. HUD
+
+Файл: `Assets/Hunter/Scripts/Presentation/UI/HudController.cs`  
+Атрибут: `[DefaultExecutionOrder(200)]`
+
+HUD — uGUI, Screen Space Overlay. Кнопок в HUD нет: `EventSystem` нужен только экранам охоты (раздел 5).
+
+### 4.1 Структура объектов
+
+```
+HUD (Canvas, CanvasScaler, GraphicRaycaster, HudController)
+  HealthBar (Image, Simple, спрайт UI_White)
+    Fill (Image, Filled Horizontal, спрайт UI_White)
+    HealthText (Text, создаётся в Awake)
+  AbilityBar (Image, Simple, спрайт UI_White)
+    Fill (Image, Filled Horizontal, спрайт UI_White)
+```
+
+Полоса `Fill` растянута по родителю (`AnchorMin 0,0`, `AnchorMax 1,1`) с отступом 2 px: `SizeDelta = -4, -4`, `AnchoredPosition = 0, 0`. Поэтому рабочая ширина равна ширине фона минус 4 px (316 для здоровья, 236 для способности).
+
+### 4.2 Требование к спрайту
+
+`Image` типа `Filled` работает только при назначенном спрайте. Без спрайта `OnPopulateMesh` рисует обычный прямоугольник на весь `RectTransform` и **игнорирует `fillAmount`** — полоса выглядит всегда заполненной либо, при отрицательном размере, не видна вовсе.
+
+Поэтому обе полосы и оба фона используют общий белый спрайт `Art/Placeholder/UI_White.png`, а цвет задаётся через `Image.color`. `HudController.Awake` пишет предупреждение, если у полосы нет спрайта.
+
+### 4.3 Что показывает
+
+- `HealthBar/Fill.fillAmount = Health.Current / Health.Max`.
+- `HealthBar/HealthText` — текст `текущее/максимум` по центру полосы (`120/120`, `74/120`). Значения округляются вверх, потому что урон и броня дают дробные числа, а игроку понятнее целые. Текст создаётся в `HudController.Awake`, использует встроенный шрифт `LegacyRuntime.ttf` и чёрную обводку `Outline` для читаемости на светлой полосе.
+- `AbilityBar/Fill.fillAmount = 1 − Ability.Remaining / Ability.Cooldown`:
+  - 0 сразу после применения способности;
+  - 1, когда способность готова.
+
+Цвета: здоровье — красный `0.84, 0.22, 0.20`, способность — синий `0.36, 0.56, 0.95`. Фоны полос тёмные полупрозрачные.
+
+Номер волны и ресурсы в HUD показывает не `HudController`, а текстовая строка `Status` на канвасе `HuntScreenSystem` (раздел 5.3): так все подписи живут на одном канвасе и не требуют ручной сборки сцены.
+
+`HudController` ищет игрока по `PlayerTag`, кэширует `EntityQuery` и обновляет полосы каждый кадр. При выходе из Play Mode запрос освобождается только если ECS-мир ещё существует.
+
+---
+
+## 5. Экраны охоты
+
+Файл: `Assets/Hunter/Scripts/Presentation/UI/HuntScreenSystem.cs`  
+Группа: `PresentationSystemGroup`
+
+Managed-система строит стартовый и итоговый экраны программно, поэтому в сцене нет отдельных панелей и префабов. Это осознанный компромисс: сцена не требует ручной сборки UI, а экраны можно заменить обычными объектами позже.
+
+### 5.1 Что создаётся
+
+```
+HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
+  StartPanel (Image, тёмный оверлей)
+    Title "ОХОТА"
+    Subtitle "Отбей 5 волн и выживи"
+    Resources (пусто)
+    Button "Начать охоту"
+  ResultPanel (Image, тёмный оверлей)
+    Title "ПОБЕДА" / "ПОРАЖЕНИЕ" / "ОХОТА ЗАВЕРШЕНА"
+    Subtitle "Пройдено волн: N из M"
+    Resources "Собрано ресурсов: N"
+    Button "Заново"
+  UpgradePanel (Image, тёмный оверлей)
+    UpgradeTitle "ВЫБЕРИТЕ УЛУЧШЕНИЕ"
+    UpgradeHint "Волна N из M · клик по карточке или клавиши 1–3"
+    UpgradeCard1..3 (Image, карточка)
+      Title, Description, Hotkey "1" / "2" / "3"
+  Status "Волна N/M    Ресурсы: K"
+```
+
+- Canvas использует `CanvasScaler` с референсным разрешением 1920×1080 и `matchWidthOrHeight = 0.5`.
+- Шрифт берётся из встроенных ресурсов: `LegacyRuntime.ttf`, запасной — `Arial.ttf`.
+- Если в сцене нет `EventSystem`, система создаёт его; если у существующего `EventSystem` нет модуля ввода, добавляется `InputSystemUIInputModule`. Legacy `StandaloneInputModule` не работает, потому что проект использует только новый Input System.
+- Карточки расположены в ряд по центру: ширина 420, высота 380, зазор 40. Текст описания переносится по словам (`HorizontalWrapMode.Wrap`).
+
+### 5.2 Связь с ECS
+
+- `Preparing` — виден стартовый экран.
+- `UpgradeSelection` — виден экран выбора улучшения, подпись показывает будущую волну из `PendingWaveNumber`.
+- `Victory`, `Defeat`, `Exited` — виден итоговый экран: результат, число пройденных волн и ресурсы из `ResourceWallet`.
+- На экране поражения пройденными считаются волны до текущей; в остальных случаях `WaveNumber` уже засчитан. Значение ограничено диапазоном `0…TotalWaves`.
+- Остальные фазы — экраны скрыты.
+- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested` или `HuntState.RestartRequested`, а переход выполняет `HuntStateSystem`.
+- Клики обрабатываются **без uGUI-событий**: система проверяет `RectTransformUtility.RectangleContainsScreenPoint` для кнопки или карточки и по нажатию ЛКМ ставит request. Причина: в этой сцене `EventSystem` и `InputSystemUIInputModule` создаются, ручной рейкаст находит `Button`, но pointer-события до элемента не доходят (нет даже подсветки при наведении).
+- Подсветка кнопок и карточек тоже своя: цвет `Image` меняется при наведении.
+- Space и Enter подтверждают стартовый и итоговый экраны; карточку улучшения можно выбрать клавишами 1–3 (включая цифровой блок).
+- После показа экрана действует пауза `ConfirmGuardSeconds` (0.3 с), чтобы клик по окну Game view не запускал охоту и не выбирал карточку.
+- `HuntStateSystem` обрабатывает `PlayerInput.ExitPressed` как `ExitRequested`, поэтому Esc на экране выбора или в паузе между волнами завершает охоту.
+- Диагностика: один раз печатаются `[HuntUI] EventSystem=..., модуль=...` и `[HuntUI] canvas: ...`; на клик по кнопке — `[HuntUI] клик: попаданий рейкаста=..., верхний=..., над кнопкой=...`; выбор улучшения — `[HuntUI] улучшение: <название>`; источник запроса логируется как `кнопка` или `ввод`.
+
+### 5.3 Статусная строка
+
+- Текст `Status` закреплён в правом верхнем углу канваса с отступом 24 px.
+- Формат: `Волна N/M    Ресурсы: K`; в фазе выбора и на зачистке показывается номер текущей/будущей волны.
+- Строка видна в `UpgradeSelection`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
+- Ресурсы читаются из синглтона `ResourceWallet`, текст обновляется только при изменении значения.
+- Номер волны берётся из `PendingWaveNumber` на экране выбора и из `WaveNumber` в бою. Поведение совпадает с `HuntLogSystem`.
+
+---
+
+## 6. Ассеты
+
+| Ассет | Путь | Параметры |
+|---|---|---|
+| Спрайт игрока | `Art/Placeholder/Player_Berserker.png` | 16×16, PPU 16, Point, без сжатия |
+| Спрайт земли | `Art/Placeholder/Ground_Tile.png` | 16×16, Repeat, Tiled |
+| Спрайт манекена | `Art/Placeholder/Enemy_TrainingDummy.png` | 16×16, PPU 16, Point, без сжатия |
+| Спрайт спринтера | `Art/Placeholder/Enemy_Sprinter.png` | 16×16, PPU 16, Point, без сжатия |
+| Спрайт босса | `Art/Placeholder/Enemy_Boss.png` | 32×32, PPU 16, Point, без сжатия |
+| Белый спрайт UI | `Art/Placeholder/UI_White.png` | 4×4, PPU 100, Point, без сжатия, Full Rect |
+| Prefab игрока | `Prefabs/Views/Player_Berserker.prefab` | `SpriteRenderer`, sorting order 0 |
+| Prefab манекена | `Prefabs/Views/TrainingDummy.prefab` | `SpriteRenderer`, sorting order 0 |
+| Prefab спринтера | `Prefabs/Views/Enemy_Sprinter.prefab` | `SpriteRenderer`, sorting order 0 |
+| Prefab босса | `Prefabs/Views/Enemy_Boss.prefab` | `SpriteRenderer`, sorting order 0 |
+| Реестр view | `Config/ViewPrefabRegistry.asset` | Индекс = `ViewId` |
+| Input Actions | `Input/HunterInputActions.inputactions` | Карта `Hunter` |
+
+Спрайты сгенерированы процедурно кодом, потому что AI-генерация ассетов недоступна. Их можно заменить на финальный арт без изменения кода — достаточно обновить prefab.
+
+`TrainingDummy.prefab` и его спрайт остались как заглушка для view-слотов 1–5; отдельной сущности тренировочного манекена в игре больше нет.
+
+---
+
+## 7. Отладочные индикаторы радиусов
+
+Файл: `Assets/Hunter/Scripts/Presentation/Diagnostics/RangeIndicatorOverlay.cs`  
+Атрибут: `[DefaultExecutionOrder(210)]`
+
+Слой работает только в редакторе и development-сборках: `PresentationBootstrap` добавляет компонент на объект `Gameplay` в `Start`, если выполняется `Application.isEditor || Debug.isDebugBuild`. В релизной сборке индикаторов нет.
+
+Что рисуется полупрозрачными кольцами:
+
+| Цвет | Что показывает |
+|---|---|
+| Оранжевый | радиус обычной атаки игрока (`AttackStats.Range`) |
+| Голубой | радиус способности «раскрутка» (`Ability.Radius`) |
+| Белый (ярче) | радиус столкновения игрока (`CollisionRadius`) |
+| Красный | дистанция удара ближнего боя и босса: `Range + радиус врага + радиус игрока` |
+| Оранжевый (тусклый) | дистанция стрельбы северного стрелка (`AttackStats.Range` по центрам) |
+| Голубой (тусклый) | максимальная дистанция рывка спринтера (`ChargeAttack.MaxRange`) |
+| Белый (тусклый) | радиусы столкновений врагов |
+
+Круги повторяют фактические проверки систем: ближний бой и босс прибавляют радиусы участников, стрелок стреляет по центру цели, спринтер начинает рывок с `MaxRange`. Поэтому по кольцу видно реальную дистанцию, с которой враг достаёт игрока.
+
+Устройство: кольцо один раз рисуется в `Texture2D` 128×128 и упаковывается в `Sprite`; `SpriteRenderer`-ы переиспользуются из пула, поэтому новые `GameObject` создаются только при росте числа сущностей. `F1` скрывает и снова показывает слой. Слой только читает ECS и не влияет на симуляцию. Во время замеров производительности его лучше выключить: полупрозрачные кольца добавляют overdraw.
+
+---
+
+## 8. Оснастка сцены
+
+В `Gameplay.unity` на объекте `Gameplay` назначены:
+
+- `GameplayBootstrap` — параметры арены и игрока;
+- `PresentationBootstrap` — `ViewPrefabRegistry` и `Gameplay/Views`;
+- `InputBridge` — `HunterInputActions` и `Main Camera`.
+
+На объекте `HUD` у `HudController` назначены обе `Image`-полосы. Текст здоровья в сцене не хранится: его создаёт `HudController` в `Awake`.
+
+Стартовый экран, экран выбора улучшения, итоговый экран и статусная строка в сцене отсутствуют: их создаёт `HuntScreenSystem` вместе с `EventSystem`. Отдельные объекты под них не нужны.
+
+### Особенность редактора
+
+Если назначать ссылку на только что созданный ассет через `SerializedObject` сразу после `AssetDatabase.CreateAsset`/`ImportAsset`, в сцене может сохраниться `fileID: 0`. После сохранения ассета ссылку нужно назначить повторно и сохранить сцену. Проверка: в YAML сцены у поля должен быть реальный `fileID` и `guid`, а не `{fileID: 0}`.

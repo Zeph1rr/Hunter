@@ -1,0 +1,417 @@
+using Hunter.Core;
+using Hunter.Gameplay.Components;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Transforms;
+
+namespace Hunter.Gameplay.Systems
+{
+    /// <summary>
+    /// Ведёт состояние охоты: старт, выбор улучшения, смену волн, победу и поражение, рестарт.
+    /// Состав волны генерирует WaveSpawnSystem, варианты улучшений — UpgradeGenerationSystem,
+    /// зачистку отслеживает WaveClearSystem.
+    /// </summary>
+    [BurstCompile]
+    [UpdateInGroup(typeof(SimulationSystemGroup))]
+    [UpdateBefore(typeof(WaveSpawnSystem))]
+    public partial struct HuntStateSystem : ISystem
+    {
+        private EntityQuery _alivePlayerQuery;
+        private EntityQuery _anyPlayerQuery;
+        private EntityQuery _waveEnemyQuery;
+        private EntityQuery _projectileQuery;
+        private EntityQuery _pickupQuery;
+        private EntityQuery _walletQuery;
+
+        [BurstCompile]
+        public void OnCreate(ref SystemState state)
+        {
+            _alivePlayerQuery = SystemAPI.QueryBuilder()
+                .WithAll<PlayerTag>()
+                .WithNone<DeadTag>()
+                .Build();
+
+            _anyPlayerQuery = SystemAPI.QueryBuilder()
+                .WithAll<PlayerTag>()
+                .Build();
+
+            _waveEnemyQuery = SystemAPI.QueryBuilder()
+                .WithAll<WaveEnemyTag>()
+                .Build();
+
+            _projectileQuery = SystemAPI.QueryBuilder()
+                .WithAll<ProjectileTag>()
+                .Build();
+
+            _pickupQuery = SystemAPI.QueryBuilder()
+                .WithAll<PickupTag>()
+                .Build();
+
+            _walletQuery = SystemAPI.QueryBuilder()
+                .WithAll<ResourceWallet>()
+                .Build();
+
+            state.RequireForUpdate<HuntState>();
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            var huntEntity = SystemAPI.GetSingletonEntity<HuntState>();
+            var hunt = SystemAPI.GetComponent<HuntState>(huntEntity);
+            var wave = SystemAPI.GetComponent<HuntWaveState>(huntEntity);
+
+            var ecb = new EntityCommandBuffer(Allocator.Temp);
+
+            if (SystemAPI.TryGetSingleton<PlayerInput>(out var playerInput) && playerInput.ExitPressed)
+            {
+                hunt.ExitRequested = true;
+            }
+
+            if (hunt.RestartRequested)
+            {
+                Restart(ref state, ref ecb, huntEntity, ref hunt, ref wave);
+            }
+            else
+            {
+                UpdatePhase(ref state, huntEntity, ref hunt, ref wave);
+            }
+
+            hunt.StartRequested = false;
+            hunt.RestartRequested = false;
+            hunt.ExitRequested = false;
+
+            ApplyCombatGate(ref state, ref ecb, huntEntity, hunt.Phase);
+
+            SystemAPI.SetComponent(huntEntity, hunt);
+            SystemAPI.SetComponent(huntEntity, wave);
+
+            ecb.Playback(state.EntityManager);
+            ecb.Dispose();
+        }
+
+        /// <summary>Переходы фаз, которые не требуют структурных изменений.</summary>
+        private void UpdatePhase(
+            ref SystemState state,
+            Entity huntEntity,
+            ref HuntState hunt,
+            ref HuntWaveState wave)
+        {
+            switch (hunt.Phase)
+            {
+                case HuntPhase.Preparing:
+                    if (hunt.StartRequested)
+                    {
+                        // Каждый запуск охоты получает новый seed выбора улучшений.
+                        hunt.UpgradeSeed = RollUpgradeSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
+                        BeginUpgradeSelection(ref hunt, HuntDefaults.FirstWaveNumber);
+                    }
+
+                    break;
+
+                case HuntPhase.UpgradeSelection:
+                    if (hunt.ExitRequested)
+                    {
+                        SetPhase(ref hunt, HuntPhase.Exited);
+                        break;
+                    }
+
+                    if (!hunt.UpgradeChoiceRequested)
+                    {
+                        break;
+                    }
+
+                    if (ApplyUpgrade(ref state, huntEntity, hunt.SelectedUpgradeIndex))
+                    {
+                        BeginWave(ref hunt, ref wave, hunt.PendingWaveNumber);
+                    }
+                    else
+                    {
+                        hunt.UpgradeChoiceRequested = false;
+                        hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+                    }
+
+                    break;
+
+                case HuntPhase.WaveActive:
+                    if (_alivePlayerQuery.IsEmptyIgnoreFilter)
+                    {
+                        SetPhase(ref hunt, HuntPhase.Defeat);
+                    }
+
+                    break;
+
+                case HuntPhase.WaveCleared:
+                    if (hunt.ExitRequested)
+                    {
+                        SetPhase(ref hunt, HuntPhase.Exited);
+                        break;
+                    }
+
+                    hunt.PhaseTimer -= SystemAPI.Time.DeltaTime;
+                    if (hunt.PhaseTimer > 0f)
+                    {
+                        break;
+                    }
+
+                    if (hunt.WaveNumber >= hunt.TotalWaves)
+                    {
+                        SetPhase(ref hunt, HuntPhase.Victory);
+                    }
+                    else
+                    {
+                        BeginUpgradeSelection(ref hunt, hunt.WaveNumber + 1);
+                    }
+
+                    break;
+            }
+        }
+
+        /// <summary>Начинает новую волну и заказывает генерацию её состава.</summary>
+        private static void BeginWave(ref HuntState hunt, ref HuntWaveState wave, int waveNumber)
+        {
+            hunt.WaveNumber = waveNumber;
+            hunt.Phase = HuntPhase.WaveActive;
+            hunt.PhaseTimer = 0f;
+            hunt.WaveGenerationPending = true;
+            hunt.PendingWaveNumber = 0;
+            hunt.UpgradeGenerationPending = false;
+            hunt.UpgradeChoiceRequested = false;
+            hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+
+            wave.AliveEnemies = 0;
+            wave.QueuedEnemies = 0;
+            wave.TotalEnemies = 0;
+            wave.SpawnTimer = 0f;
+        }
+
+        /// <summary>
+        /// Открывает экран выбора улучшения перед указанной волной.
+        /// Пауза симуляции обеспечивается тем, что боевые системы требуют HuntCombatTag.
+        /// </summary>
+        private static void BeginUpgradeSelection(ref HuntState hunt, int nextWaveNumber)
+        {
+            hunt.Phase = HuntPhase.UpgradeSelection;
+            hunt.PhaseTimer = 0f;
+            hunt.WaveGenerationPending = false;
+            hunt.PendingWaveNumber = nextWaveNumber;
+            hunt.UpgradeGenerationPending = true;
+            hunt.UpgradeChoiceRequested = false;
+            hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+        }
+
+        private static void SetPhase(ref HuntState hunt, HuntPhase phase)
+        {
+            hunt.Phase = phase;
+            hunt.PhaseTimer = 0f;
+            hunt.WaveGenerationPending = false;
+            hunt.PendingWaveNumber = 0;
+            hunt.UpgradeGenerationPending = false;
+            hunt.UpgradeChoiceRequested = false;
+            hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+        }
+
+        /// <summary>
+        /// Перемешивает seed выбора со временем запуска, чтобы наборы карточек
+        /// отличались между забегами. Внутри одной охоты выбор остаётся воспроизводимым.
+        /// </summary>
+        private static uint RollUpgradeSeed(uint previousSeed, double elapsedSeconds)
+        {
+            var timeBits = (uint)(elapsedSeconds * UpgradeRuleDefaults.SeedTimeScale);
+            var seed = previousSeed ^ timeBits;
+            var random = new Unity.Mathematics.Random(seed == 0u ? UpgradeRuleDefaults.FallbackSeed : seed);
+            var rolled = random.NextUInt();
+            return rolled == 0u ? UpgradeRuleDefaults.FallbackSeed : rolled;
+        }
+
+        /// <summary>
+        /// Включает боевые системы только на время активной волны.
+        /// Тег живёт на сущности состояния охоты, поэтому системы видят его через RequireForUpdate.
+        /// </summary>
+        private void ApplyCombatGate(
+            ref SystemState state,
+            ref EntityCommandBuffer ecb,
+            Entity huntEntity,
+            HuntPhase phase)
+        {
+            var hasTag = SystemAPI.HasComponent<HuntCombatTag>(huntEntity);
+
+            if (phase == HuntPhase.WaveActive)
+            {
+                if (!hasTag)
+                {
+                    ecb.AddComponent<HuntCombatTag>(huntEntity);
+                }
+
+                return;
+            }
+
+            if (hasTag)
+            {
+                ecb.RemoveComponent<HuntCombatTag>(huntEntity);
+            }
+        }
+
+        /// <summary>
+        /// Применяет выбранное улучшение к компонентам игрока.
+        /// Возвращает false, если выбор или игрок недоступны: тогда фаза остаётся прежней.
+        /// </summary>
+        private bool ApplyUpgrade(ref SystemState state, Entity huntEntity, int selectedIndex)
+        {
+            if (_anyPlayerQuery.IsEmptyIgnoreFilter || !SystemAPI.HasBuffer<UpgradeChoices>(huntEntity))
+            {
+                return false;
+            }
+
+            var choices = SystemAPI.GetBuffer<UpgradeChoices>(huntEntity);
+            if (selectedIndex < 0 || selectedIndex >= choices.Length)
+            {
+                return false;
+            }
+
+            var player = _anyPlayerQuery.GetSingletonEntity();
+
+            var health = SystemAPI.GetComponentRW<Health>(player);
+            var attack = SystemAPI.GetComponentRW<AttackStats>(player);
+            var moveSpeed = SystemAPI.GetComponentRW<MoveSpeed>(player);
+            var ability = SystemAPI.GetComponentRW<Ability>(player);
+
+            var stats = new PlayerStats
+            {
+                MaxHealth = health.ValueRO.Max,
+                Damage = attack.ValueRO.Damage,
+                AttackCooldown = attack.ValueRO.Cooldown,
+                MoveSpeed = moveSpeed.ValueRO.Value,
+                AbilityCooldown = ability.ValueRO.Cooldown,
+                SplashRadius = attack.ValueRO.Radius
+            };
+
+            var healed = UpgradeEffects.Apply(choices[selectedIndex].Id, ref stats);
+            var currentHealth = health.ValueRO.Current;
+
+            health.ValueRW.Max = stats.MaxHealth;
+            health.ValueRW.Current = math.min(currentHealth + healed, stats.MaxHealth);
+
+            attack.ValueRW.Damage = stats.Damage;
+            attack.ValueRW.Cooldown = stats.AttackCooldown;
+            attack.ValueRW.Radius = stats.SplashRadius;
+
+            moveSpeed.ValueRW.Value = stats.MoveSpeed;
+            ability.ValueRW.Cooldown = stats.AbilityCooldown;
+
+            return true;
+        }
+
+        /// <summary>
+        /// Возвращает охоту в исходное состояние: убирает всё, что создали волны,
+        /// сбрасывает улучшения, лечит и переносит игрока в центр, обнуляет кошелёк.
+        /// </summary>
+        private void Restart(
+            ref SystemState state,
+            ref EntityCommandBuffer ecb,
+            Entity huntEntity,
+            ref HuntState hunt,
+            ref HuntWaveState wave)
+        {
+            DestroyAll(ref ecb, _waveEnemyQuery);
+            DestroyAll(ref ecb, _projectileQuery);
+            DestroyAll(ref ecb, _pickupQuery);
+
+            ResetPlayer(ref state, ref ecb);
+
+            if (!_walletQuery.IsEmptyIgnoreFilter)
+            {
+                var wallet = SystemAPI.GetComponentRW<ResourceWallet>(_walletQuery.GetSingletonEntity());
+                wallet.ValueRW.Value = 0;
+            }
+
+            if (SystemAPI.TryGetSingletonBuffer<DamageRequests>(out var requests))
+            {
+                requests.Clear();
+            }
+
+            if (SystemAPI.HasBuffer<UpgradeChoices>(huntEntity))
+            {
+                SystemAPI.GetBuffer<UpgradeChoices>(huntEntity).Clear();
+            }
+
+            hunt.StartRequested = false;
+            hunt.ExitRequested = false;
+
+            // Рестарт возвращает к первой волне, но сначала снова предлагает улучшение.
+            hunt.WaveNumber = 0;
+            hunt.PhaseTimer = 0f;
+            hunt.UpgradeSeed = RollUpgradeSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
+            wave.AliveEnemies = 0;
+            wave.QueuedEnemies = 0;
+            wave.TotalEnemies = 0;
+            wave.SpawnTimer = 0f;
+
+            BeginUpgradeSelection(ref hunt, HuntDefaults.FirstWaveNumber);
+        }
+
+        /// <summary>Ставит в ECB удаление всех сущностей запроса.</summary>
+        private static void DestroyAll(ref EntityCommandBuffer ecb, EntityQuery query)
+        {
+            var entities = query.ToEntityArray(Allocator.Temp);
+            ecb.DestroyEntity(entities);
+            entities.Dispose();
+        }
+
+        /// <summary>Возвращает игрока к базовым характеристикам в центре арены.</summary>
+        private void ResetPlayer(ref SystemState state, ref EntityCommandBuffer ecb)
+        {
+            if (_anyPlayerQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var player = _anyPlayerQuery.GetSingletonEntity();
+
+            var health = SystemAPI.GetComponentRW<Health>(player);
+            var attack = SystemAPI.GetComponentRW<AttackStats>(player);
+            var ability = SystemAPI.GetComponentRW<Ability>(player);
+
+            if (SystemAPI.HasComponent<PlayerBaseStats>(player))
+            {
+                var baseStats = SystemAPI.GetComponent<PlayerBaseStats>(player);
+
+                health.ValueRW.Max = baseStats.MaxHealth;
+                health.ValueRW.Current = baseStats.MaxHealth;
+
+                attack.ValueRW.Damage = baseStats.Damage;
+                attack.ValueRW.Cooldown = baseStats.AttackCooldown;
+                attack.ValueRW.Radius = baseStats.SplashRadius;
+
+                ability.ValueRW.Cooldown = baseStats.AbilityCooldown;
+
+                SystemAPI.GetComponentRW<MoveSpeed>(player).ValueRW.Value = baseStats.MoveSpeed;
+            }
+            else
+            {
+                health.ValueRW.Current = health.ValueRO.Max;
+            }
+
+            attack.ValueRW.Remaining = 0f;
+            ability.ValueRW.Remaining = 0f;
+
+            var transform = SystemAPI.GetComponentRW<LocalTransform>(player);
+            transform.ValueRW.Position = float3.zero;
+
+            var input = SystemAPI.GetComponentRW<PlayerInput>(player);
+            input.ValueRW = default;
+
+            if (SystemAPI.HasComponent<HitFlash>(player))
+            {
+                SystemAPI.GetComponentRW<HitFlash>(player).ValueRW.Timer = 0f;
+            }
+
+            if (SystemAPI.HasComponent<DeadTag>(player))
+            {
+                ecb.RemoveComponent<DeadTag>(player);
+            }
+        }
+    }
+}

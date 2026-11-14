@@ -1,0 +1,60 @@
+# AGENTS.md
+
+## Правила проекта (обязательно)
+
+- Общение с пользователем — только на русском языке.
+- Все комментарии в коде — на русском.
+- Именование в C#:
+  - приватные поля — `_camelCase`;
+  - классы, методы, события и публичные поля — `PascalCase`;
+  - локальные переменные и аргументы методов — `camelCase`;
+  - обработчики событий — `OnCamelCase`.
+- Не создавай публичные поля только ради отображения в инспекторе: используй `private` + `[SerializeField]`.
+- Никаких магических строк и чисел: выноси их в именованные константы, поля или `enum`.
+- У каждого файла с кодом должен быть `namespace`; для кода в `Assets/Hunter` используй корневой namespace `Hunter`.
+
+## What this repo is
+
+- Unity **6000.6.8f1** project ("Hunter") created from the 2D cross-platform template. The MVP is feature-complete (M0–M6 done: gameplay, upgrades, boss, permanent tests, Windows build); `docs/Ru/Design/` holds the game design, `docs/Ru/plans/mvp.md` — the MVP plan, `docs/Ru/Implementation/` — what is actually implemented.
+- The project is a git repository on branch `main` with a Unity `.gitignore` (generated folders, `Builds`, IDE files) and a `README.md`. There is still no CI, no CLI build/test scripts and no checked-in `.sln`/`.csproj`. Do not reach for npm/dotnet commands; compile, test and build by opening the project in the matching Unity editor.
+
+## First steps
+
+- Open the project root in Unity 6000.6.8f1. `ProjectSettings/ProjectVersion.txt` pins 6000.6.8f1; the editor is installed at `F:\Unity_versions\6000.6.8f1`.
+- Play `Assets/Hunter/Scenes/Gameplay.unity`; it is the only enabled build scene. Add new scenes under `Assets/Hunter/Scenes` and register them in `ProjectSettings/EditorBuildSettings.asset` when they should ship.
+- There is no training dummy in the scene: before the hunt starts the arena holds only the player. In the editor and development builds `PresentationBootstrap` adds `RangeIndicatorOverlay` (attack/ability/collision rings, `F1` to toggle); the HUD shows health as `current/max`.
+- Run tests from **Window > General > Test Runner**: `EditMode` (42 checks) and `PlayMode` (13 checks). Test assemblies are `Assets/Hunter/Tests/EditMode` (`Hunter.Tests.EditMode`, Editor-only) and `Assets/Hunter/Tests/PlayMode` (`Hunter.Tests.PlayMode`, all platforms); both are `autoReferenced: false` and gated by `UNITY_INCLUDE_TESTS`.
+- Build the Windows player with **Hunter > Build > Windows** (`BuildCommands.BuildWindows`). Output goes to `Builds/Windows/Hunter.exe`; `Builds/` is outside `Assets`, so Unity does not import it.
+
+## Toolchain quirks
+
+- **New Input System only** (`activeInputHandler: 1`). Use `UnityEngine.InputSystem`; legacy `Input.*` is disabled.
+- Enter Play Mode has **domain reload disabled**. Static fields and event subscriptions survive Play sessions; reset them explicitly.
+- Linear color space; URP is configured with the 2D Renderer (`Assets/Settings/Renderer2D.asset`). Keep shaders/renderers 2D-compatible.
+- Serialization is Force Text. Never hand-craft or hand-edit `.meta` GUIDs; Unity owns them. Avoid editing `Library/`, `Temp/`, `Logs/`, and `UserSettings/`.
+- **Entities 6.6.0** comes as a built-in package with Unity 6.6 (`com.unity.entities` 6.6.0). Gameplay uses a custom 2D collision model; do not add `Entities Graphics` or `Unity Physics` for the MVP.
+- Play Mode does not tick when the Editor window is unfocused (`Application.runInBackground` is false). Set `Application.runInBackground = true` before automated Play Mode checks.
+
+## Unity MCP
+
+- `opencode.json` configures the local `unity` MCP server through `%USERPROFILE%\.unity\relay\relay_win.exe --mcp --project-path F:\unity_projects\Hunter`.
+- It requires the Unity Editor to be running with `com.unity.ai.assistant`; the bridge starts automatically. If tools stop responding, check **Edit > Project Settings > AI > Unity MCP Server** and approve the pending client.
+- If the editor was started after OpenCode, the server may cache `failed: Request timed out` from the earlier attempt. Re-save `opencode.json` or run `/reload` to force MCP reload; it reconnects without restarting the app. Timeouts are raised in `opencode.json` (`startup`/`catalog` 60 s).
+- The relay targets the Hunter project explicitly; update `opencode.json` if the project moves. `opencode mcp list` shows connection status.
+
+## Layout and generated files
+
+- `Assets/Hunter` is the working source folder for gameplay; `Assets/Hunter/Scenes/Gameplay.unity` is the first scene. `Assets/Settings` contains URP and input-action assets; `Assets/Welcome` is template welcome content.
+- Ignore `Library/`, `Temp/`, `Logs/`, and `UserSettings/` when searching. `Library/PackageCache` contains third-party package content and will swamp results.
+- Gameplay code is split into asmdefs: `Assets/Hunter/Scripts/Core` (`Hunter.Core`), `Scripts/Gameplay` (`Hunter.Gameplay`), `Scripts/Presentation` (`Hunter.Presentation`), `Scripts/Editor` (`Hunter.Editor`, Editor-only build commands). Tests live in `Assets/Hunter/Tests`. Scenes, prefabs, input, art and config live under `Assets/Hunter`. `ViewPrefabRegistry.asset` maps `ViewId` to view prefabs; the HUD is a uGUI `HUD` object in `Gameplay.unity`, while the start/result screens are built at runtime by `HuntScreenSystem`.
+
+## Design source of truth
+
+- `docs/Ru/Design/GameDesignDocument.md` is the hub (Russian). Wiki links such as `[[Combat]]` point to sibling docs: `Building`, `Character`, `Combat`, `Enemy`, and `SpecialEnemy`.
+- Implemented mechanics should match these docs; update the relevant design doc when changing rules or constants.
+
+## Implementation documentation
+
+- `docs/Ru/Implementation/README.md` is the hub for implementation docs (Russian only): `Architecture`, `ECS`, `Presentation`, `Milestones`.
+- Update these docs in the same change as the code: components/systems in `ECS`, presentation/assets in `Presentation`, completed stages and verification results in `Milestones`.
+- Design docs describe rules; implementation docs describe actual classes, systems, scene wiring, and limitations.

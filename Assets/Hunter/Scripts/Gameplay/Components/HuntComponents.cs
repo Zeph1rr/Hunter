@@ -1,0 +1,89 @@
+using Hunter.Core;
+using Unity.Entities;
+
+namespace Hunter.Gameplay.Components
+{
+    /// <summary>
+    /// Состояние охоты. Живёт на синглтон-сущности вместе с очередью спавна.
+    /// UI только выставляет request-флаги, а меняет состояние HuntStateSystem.
+    /// </summary>
+    public struct HuntState : IComponentData
+    {
+        public HuntPhase Phase;
+        public int WaveNumber;
+        public int TotalWaves;
+        public float PhaseTimer;
+        public uint RandomSeed;
+        public int BossWaveInterval;
+
+        /// <summary>Волна только началась, состав ещё нужно сгенерировать.</summary>
+        public bool WaveGenerationPending;
+
+        /// <summary>
+        /// Seed выбора улучшений. Перевыбирается при старте и рестарте охоты,
+        /// чтобы каждый забег предлагал другой набор карточек.
+        /// </summary>
+        public uint UpgradeSeed;
+
+        /// <summary>Номер волны, которая начнётся после выбора улучшения.</summary>
+        public int PendingWaveNumber;
+
+        /// <summary>Набор вариантов улучшения ещё нужно сгенерировать.</summary>
+        public bool UpgradeGenerationPending;
+
+        /// <summary>Индекс выбранной карточки улучшения; -1 — выбор не сделан.</summary>
+        public int SelectedUpgradeIndex;
+
+        /// <summary>Запрос применения улучшения с экрана выбора.</summary>
+        public bool UpgradeChoiceRequested;
+
+        /// <summary>Запрос старта охоты со стартового экрана.</summary>
+        public bool StartRequested;
+
+        /// <summary>Запрос перезапуска охоты с итогового экрана.</summary>
+        public bool RestartRequested;
+
+        /// <summary>Запрос выхода между волнами по Esc.</summary>
+        public bool ExitRequested;
+    }
+
+    /// <summary>Счётчики текущей волны.</summary>
+    public struct HuntWaveState : IComponentData
+    {
+        /// <summary>Сколько волновых врагов сейчас живо.</summary>
+        public int AliveEnemies;
+
+        /// <summary>Сколько врагов ещё ждёт в очереди спавна.</summary>
+        public int QueuedEnemies;
+
+        /// <summary>Сколько врагов было в составе волны.</summary>
+        public int TotalEnemies;
+
+        /// <summary>Оставшееся время до следующей группы спавна.</summary>
+        public float SpawnTimer;
+    }
+
+    /// <summary>Очередь спавна текущей волны. Хранится на сущности HuntState.</summary>
+    public struct SpawnQueue : IBufferElementData
+    {
+        public EnemyId Id;
+    }
+
+    /// <summary>Три варианта улучшения, сгенерированные для текущего выбора.</summary>
+    public struct UpgradeChoices : IBufferElementData
+    {
+        public UpgradeId Id;
+    }
+
+    /// <summary>Маркер врага, созданного волной. Участвует в подсчёте зачистки волны.</summary>
+    public struct WaveEnemyTag : IComponentData
+    {
+    }
+
+    /// <summary>
+    /// Разрешает работу боевым системам. Компонент есть только в фазе WaveActive.
+    /// </summary>
+    public struct HuntCombatTag : IComponentData
+    {
+    }
+}

@@ -1,0 +1,23 @@
+{
+    "name": "Hunter.Presentation",
+    "rootNamespace": "Hunter.Presentation",
+    "references": [
+        "Hunter.Core",
+        "Hunter.Gameplay",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.InputSystem",
+        "Unity.Mathematics",
+        "Unity.Transforms",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
