@@ -35,6 +35,7 @@
 - Serialization is Force Text. Never hand-craft or hand-edit `.meta` GUIDs; Unity owns them. Avoid editing `Library/`, `Temp/`, `Logs/`, and `UserSettings/`.
 - **Entities 6.6.0** comes as a built-in package with Unity 6.6 (`com.unity.entities` 6.6.0). Gameplay uses a custom 2D collision model; do not add `Entities Graphics` or `Unity Physics` for the MVP.
 - Play Mode does not tick when the Editor window is unfocused (`Application.runInBackground` is false). Set `Application.runInBackground = true` before automated Play Mode checks.
+- The Unity account has no Unity AI subscription, so `com.unity.ai.assistant` logs `Error reason is 'NoSubscription' ... (https://generators.ai.unity.com)` on every editor start (model list request from `ModelSelectorSuperProxyActions`). `Hunter.Editor`'s `EditorLogFilter` drops exactly those messages through a `Debug.unityLogger.logHandler` wrapper; toggle it with **Hunter > Diagnostics > Suppress Unity AI Subscription Errors**. Do not uninstall the package to get rid of the noise: Unity MCP goes through it.
 
 ## Unity MCP
 
@@ -47,7 +48,7 @@
 
 - `Assets/Hunter` is the working source folder for gameplay; `Assets/Hunter/Scenes/Gameplay.unity` is the first scene. `Assets/Settings` contains URP and input-action assets; `Assets/Welcome` is template welcome content.
 - Ignore `Library/`, `Temp/`, `Logs/`, and `UserSettings/` when searching. `Library/PackageCache` contains third-party package content and will swamp results.
-- Gameplay code is split into asmdefs: `Assets/Hunter/Scripts/Core` (`Hunter.Core`), `Scripts/Gameplay` (`Hunter.Gameplay`), `Scripts/Presentation` (`Hunter.Presentation`), `Scripts/Editor` (`Hunter.Editor`, Editor-only build commands). Tests live in `Assets/Hunter/Tests`. Scenes, prefabs, input, art and config live under `Assets/Hunter`. `ViewPrefabRegistry.asset` maps `ViewId` to view prefabs; the HUD is a uGUI `HUD` object in `Gameplay.unity`, while the start/result screens are built at runtime by `HuntScreenSystem`.
+- Gameplay code is split into asmdefs: `Assets/Hunter/Scripts/Core` (`Hunter.Core`), `Scripts/Gameplay` (`Hunter.Gameplay`), `Scripts/Presentation` (`Hunter.Presentation`), `Scripts/Editor` (`Hunter.Editor`, Editor-only build commands and the Unity AI log filter). Tests live in `Assets/Hunter/Tests`. Scenes, prefabs, input, art and config live under `Assets/Hunter`. `ViewPrefabRegistry.asset` maps `ViewId` to view prefabs; the HUD is a uGUI `HUD` object in `Gameplay.unity`, while the start/result screens are built at runtime by `HuntScreenSystem`.
 
 ## Design source of truth
 

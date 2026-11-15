@@ -1,6 +1,6 @@
 # Архитектура
 
-Версия: v0.6  
+Версия: v0.7  
 Обновлено: 15.11.2026
 
 ---
@@ -61,7 +61,7 @@ HudController (uGUI: здоровье игрока, способность, по
 | `Hunter.Core` | `Assets/Hunter/Scripts/Core` | Константы, enum-ы, чистые формулы | Нет |
 | `Hunter.Gameplay` | `Assets/Hunter/Scripts/Gameplay` | ECS-компоненты, системы, bootstrap | Core, Entities, Burst, Collections, Mathematics, Transforms |
 | `Hunter.Presentation` | `Assets/Hunter/Scripts/Presentation` | Ввод, view, HUD | Core, Gameplay, Entities, Input System, Mathematics, Transforms, uGUI |
-| `Hunter.Editor` | `Assets/Hunter/Scripts/Editor` | Только редактор: меню `Hunter/Build/Windows` | Нет |
+| `Hunter.Editor` | `Assets/Hunter/Scripts/Editor` | Только редактор: меню `Hunter/Build/Windows`, фильтр шума Unity AI | Нет |
 | `Hunter.Tests.EditMode` | `Assets/Hunter/Tests/EditMode` | EditMode-тесты формул и каталога, только Editor | Core, Gameplay, Test Runner |
 | `Hunter.Tests.PlayMode` | `Assets/Hunter/Tests/PlayMode` | PlayMode-тесты систем на изолированном `World` | Core, Gameplay, Entities, Burst, Collections, Mathematics, Transforms, Test Runner |
 
