@@ -1,5 +1,6 @@
 using Hunter.Core;
 using Hunter.Gameplay.Components;
+using Hunter.Gameplay.Effects;
 using Hunter.Gameplay.Spawning;
 using Unity.Burst;
 using Unity.Collections;
@@ -41,6 +42,9 @@ namespace Hunter.Gameplay.Systems
             {
                 return;
             }
+
+            // Буфер эффектов необязателен: без него бой работает, но без показа коллайдеров.
+            var hasEffects = SystemAPI.TryGetSingletonBuffer<MeleeAttackEffects>(out var effects);
 
             var hasPlayer = !_playerQuery.IsEmptyIgnoreFilter;
             var playerEntity = hasPlayer ? _playerQuery.GetSingletonEntity() : Entity.Null;
@@ -99,6 +103,17 @@ namespace Hunter.Gameplay.Systems
 
                     requests.Add(new DamageRequests { Target = playerEntity, Amount = attack.ValueRO.Damage });
                     attack.ValueRW.Remaining = attack.ValueRO.Cooldown;
+
+                    // Коллайдер удара — круг вокруг врага, внутри которого он достаёт игрока.
+                    if (hasEffects)
+                    {
+                        MeleeEffectBuffer.TryAdd(
+                            effects,
+                            position,
+                            stopDistance,
+                            MeleeEffectOwner.Enemy);
+                    }
+
                     continue;
                 }
 

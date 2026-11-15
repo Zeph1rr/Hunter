@@ -53,6 +53,7 @@ namespace Hunter.Gameplay.Bootstrap
             var entityManager = world.EntityManager;
             CreateArena(entityManager);
             CreateDamageRequests(entityManager);
+            CreateMeleeEffects(entityManager);
             CreateResourceWallet(entityManager);
             CreateHuntState(entityManager);
             CreatePlayer(entityManager);
@@ -72,6 +73,12 @@ namespace Hunter.Gameplay.Bootstrap
         {
             // Синглтон-сущность с буфером отложенного урона.
             entityManager.CreateEntity(typeof(DamageRequests));
+        }
+
+        private static void CreateMeleeEffects(EntityManager entityManager)
+        {
+            // Синглтон-сущность с буфером событий ближних ударов для presentation-слоя.
+            entityManager.CreateEntity(typeof(MeleeAttackEffects));
         }
 
         private static void CreateResourceWallet(EntityManager entityManager)

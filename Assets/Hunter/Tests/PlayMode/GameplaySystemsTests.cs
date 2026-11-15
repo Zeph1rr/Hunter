@@ -271,5 +271,66 @@ namespace Hunter.Tests.PlayMode
             var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
             Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
         }
+
+        [Test]
+        public void WaveCleared_OpensDecisionBeforeSecondWave()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveCleared, HuntDefaults.FirstWaveNumber);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.BetweenWaves));
+            Assert.That(hunt.PendingWaveNumber, Is.EqualTo(HuntDefaults.DecisionMinWave));
+        }
+
+        [Test]
+        public void DecisionContinue_OpensUpgradeSelection()
+        {
+            _scenario.SetHuntPhase(HuntPhase.BetweenWaves, HuntDefaults.FirstWaveNumber);
+            _scenario.SetContinueRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.UpgradeSelection));
+            Assert.That(hunt.PendingWaveNumber, Is.EqualTo(HuntDefaults.DecisionMinWave));
+
+            var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
+            Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
+        }
+
+        [Test]
+        public void DecisionExit_EndsHunt()
+        {
+            _scenario.SetHuntPhase(HuntPhase.BetweenWaves, HuntDefaults.DecisionMinWave);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetHunt().Phase, Is.EqualTo(HuntPhase.Exited));
+        }
+
+        [Test]
+        public void PlayerAttack_QueuesMeleeEffect()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+            _scenario.SetPlayerInput(new PlayerInput
+            {
+                Aim = new float2(MeleePositionX, 0f),
+                AttackHeld = true
+            });
+
+            _scenario.Step(FramesForCombat);
+
+            var effects = _scenario.EntityManager.GetBuffer<MeleeAttackEffects>(_scenario.MeleeEffectsEntity);
+            Assert.That(effects.Length, Is.GreaterThan(0));
+
+            var effect = effects[0];
+            Assert.That(effect.Owner, Is.EqualTo(MeleeEffectOwner.Player));
+            Assert.That(effect.Radius, Is.EqualTo(BerserkDefaults.SplashRadius).Within(Tolerance));
+            Assert.That(effect.Position.x, Is.EqualTo(MeleePositionX).Within(Tolerance));
+        }
     }
 }

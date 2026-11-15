@@ -82,6 +82,7 @@ namespace Hunter.Gameplay.Systems
             hunt.StartRequested = false;
             hunt.RestartRequested = false;
             hunt.ExitRequested = false;
+            hunt.ContinueRequested = false;
 
             ApplyCombatGate(ref state, ref ecb, huntEntity, hunt.Phase);
 
@@ -160,11 +161,34 @@ namespace Hunter.Gameplay.Systems
                     {
                         SetPhase(ref hunt, HuntPhase.Victory);
                     }
+                    else if (hunt.WaveNumber + 1 >= HuntDefaults.DecisionMinWave)
+                    {
+                        // Перед второй и последующими волнами игрок сам решает, продолжать или выйти.
+                        BeginDecision(ref hunt, hunt.WaveNumber + 1);
+                    }
                     else
                     {
                         BeginUpgradeSelection(ref hunt, hunt.WaveNumber + 1);
                     }
 
+                    break;
+
+                case HuntPhase.BetweenWaves:
+                    if (hunt.ExitRequested)
+                    {
+                        SetPhase(ref hunt, HuntPhase.Exited);
+                        break;
+                    }
+
+                    if (!hunt.ContinueRequested)
+                    {
+                        break;
+                    }
+
+                    var nextWave = hunt.PendingWaveNumber > 0
+                        ? hunt.PendingWaveNumber
+                        : hunt.WaveNumber + 1;
+                    BeginUpgradeSelection(ref hunt, nextWave);
                     break;
             }
         }
@@ -180,6 +204,7 @@ namespace Hunter.Gameplay.Systems
             hunt.UpgradeGenerationPending = false;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+            hunt.ContinueRequested = false;
 
             wave.AliveEnemies = 0;
             wave.QueuedEnemies = 0;
@@ -200,6 +225,23 @@ namespace Hunter.Gameplay.Systems
             hunt.UpgradeGenerationPending = true;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+            hunt.ContinueRequested = false;
+        }
+
+        /// <summary>
+        /// Открывает экран решения между волнами: остаться в охоте или выйти.
+        /// Улучшение не генерируется, пока игрок не выбрал «остаться».
+        /// </summary>
+        private static void BeginDecision(ref HuntState hunt, int nextWaveNumber)
+        {
+            hunt.Phase = HuntPhase.BetweenWaves;
+            hunt.PhaseTimer = 0f;
+            hunt.WaveGenerationPending = false;
+            hunt.PendingWaveNumber = nextWaveNumber;
+            hunt.UpgradeGenerationPending = false;
+            hunt.UpgradeChoiceRequested = false;
+            hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+            hunt.ContinueRequested = false;
         }
 
         private static void SetPhase(ref HuntState hunt, HuntPhase phase)
@@ -211,6 +253,7 @@ namespace Hunter.Gameplay.Systems
             hunt.UpgradeGenerationPending = false;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
+            hunt.ContinueRequested = false;
         }
 
         /// <summary>
@@ -330,6 +373,12 @@ namespace Hunter.Gameplay.Systems
             if (SystemAPI.TryGetSingletonBuffer<DamageRequests>(out var requests))
             {
                 requests.Clear();
+            }
+
+            // События ударов прошлой охоты не должны доживать до новой.
+            if (SystemAPI.TryGetSingletonBuffer<MeleeAttackEffects>(out var meleeEffects))
+            {
+                meleeEffects.Clear();
             }
 
             if (SystemAPI.HasBuffer<UpgradeChoices>(huntEntity))

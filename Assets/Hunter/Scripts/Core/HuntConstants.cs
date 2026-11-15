@@ -20,6 +20,12 @@ namespace Hunter.Core
         /// <summary>Пауза между зачисткой волны и стартом следующей.</summary>
         public const float WaveClearDelay = 2f;
 
+        /// <summary>
+        /// С какой волны перед выбором улучшения предлагается выбор «остаться или выйти».
+        /// На первой волне выбора нет: охота ещё не началась.
+        /// </summary>
+        public const int DecisionMinWave = 2;
+
         /// <summary>Сколько врагов появляется за одну группу спавна.</summary>
         public const int SpawnGroupSize = 2;
 

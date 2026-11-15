@@ -1,5 +1,6 @@
 using Hunter.Core;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace Hunter.Gameplay.Components
 {
@@ -33,5 +34,17 @@ namespace Hunter.Gameplay.Components
     {
         public Entity Target;
         public float Amount;
+    }
+
+    /// <summary>
+    /// Событие ближнего удара: точка и радиус коллайдера, по которому система
+    /// решила, кто попал под удар. Боевые системы только складывают события,
+    /// а показывает их presentation-слой.
+    /// </summary>
+    public struct MeleeAttackEffects : IBufferElementData
+    {
+        public float2 Position;
+        public float Radius;
+        public MeleeEffectOwner Owner;
     }
 }

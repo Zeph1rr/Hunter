@@ -1,5 +1,6 @@
 using Hunter.Core;
 using Hunter.Gameplay.Components;
+using Hunter.Gameplay.Effects;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
@@ -38,6 +39,9 @@ namespace Hunter.Gameplay.Systems
             {
                 return;
             }
+
+            // Буфер эффектов необязателен: без него бой работает, но без показа коллайдеров.
+            var hasEffects = SystemAPI.TryGetSingletonBuffer<MeleeAttackEffects>(out var effects);
 
             var enemies = _enemyQuery.ToEntityArray(Allocator.Temp);
             var deltaTime = SystemAPI.Time.DeltaTime;
@@ -100,6 +104,16 @@ namespace Hunter.Gameplay.Systems
                     primaryPosition,
                     attack.ValueRO.Damage * damageMultiplier * attack.ValueRO.SecondaryDamageRatio,
                     attack.ValueRO.Radius);
+
+                // Круг вторичного урона и есть настоящий коллайдер атаки: по нему видно, кто попал.
+                if (hasEffects)
+                {
+                    MeleeEffectBuffer.TryAdd(
+                        effects,
+                        primaryPosition,
+                        attack.ValueRO.Radius,
+                        MeleeEffectOwner.Player);
+                }
 
                 attack.ValueRW.Remaining = attack.ValueRO.Cooldown;
             }

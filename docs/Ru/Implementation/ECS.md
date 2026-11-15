@@ -1,7 +1,7 @@
 # ECS-реализация
 
-Версия: v0.6  
-Обновлено: 14.11.2026
+Версия: v0.7  
+Обновлено: 15.11.2026
 
 ---
 
@@ -40,6 +40,7 @@
 | `AttackStats` | `Damage`, `Range`, `Cooldown`, `Remaining`, `Shape`, `Radius`, `SecondaryDamageRatio` | `Components/CombatComponents.cs` | Обычная атака игрока и врагов |
 | `Ability` | `Id`, `Cooldown`, `Remaining`, `Radius`, `Damage` | `Components/CombatComponents.cs` | Кулдаун-способность игрока |
 | `DamageRequests` | `Entity Target`, `float Amount` | `Components/CombatComponents.cs` | Буфер отложенного урона |
+| `MeleeAttackEffects` | `float2 Position`, `float Radius`, `MeleeEffectOwner Owner` | `Components/CombatComponents.cs` | Буфер событий ближних ударов для показа коллайдера атаки |
 | `EnemyTag` | — | `Components/EnemyComponents.cs` | Маркер врага |
 | `EnemyAi` | `EnemyRole Role`, `EnemyState State`, `float PreferredDistance` | `Components/EnemyComponents.cs` | Поведение врага |
 | `DesiredVelocity` | `float2 Value` | `Components/EnemyComponents.cs` | Направление движения от AI |
@@ -49,7 +50,15 @@
 | `BossTag` | — | `Components/EnemyComponents.cs` | Маркер босса |
 | `BossState` | `int Phase`, `float ProjectileTimer`, `bool SummonDone` | `Components/EnemyComponents.cs` | Фаза босса, таймер снаряда и флаг призыва |
 
-`DamageRequests` — `IBufferElementData`. В мире существует ровно одна сущность с этим буфером (синглтон), создаётся в `GameplayBootstrap`.
+`DamageRequests` и `MeleeAttackEffects` — `IBufferElementData`. В мире существует ровно по одной сущности с каждым буфером (синглтоны), создаются в `GameplayBootstrap`.
+
+`MeleeAttackEffects` наполняют Burst-системы боя (`PlayerAttackSystem`, `EnemyAiSystem`, `BossAiSystem`) через `MeleeEffectBuffer.TryAdd` (`Scripts/Gameplay/Effects/MeleeEffectBuffer.cs`), а забирает presentation-система `MeleeAttackVisualSystem`. Событие описывает **фактический** коллайдер удара, по которому система решила, кто попал:
+
+- игрок — круг радиуса `AttackStats.Radius` (Splash-урон) вокруг основной цели;
+- враг ближнего боя и босс — круг радиуса `AttackStats.Range + CollisionRadius врага + CollisionRadius игрока` вокруг атакующего;
+- спринтер событий не пишет: у него телеграф рывка и контактный урон.
+
+Буфер необязателен: если его нет, системы боя работают без показа. `MeleeEffectBuffer` отбрасывает события с радиусом меньше `MeleeEffectDefaults.MinRadius` и не даёт буферу превысить `MeleeEffectDefaults.MaxQueued` (64), поэтому при выключенном presentation-слое буфер не растёт бесконечно.
 
 ### 1.4 Снаряды и ресурсы
 
@@ -70,6 +79,7 @@
 | `EnemyId` | `SnowBeast`, `NorthernShooter`, `Sprinter`, `Boss` | `Core/CombatEnums.cs` |
 | `EnemyRole` | `Melee`, `Ranged`, `Sprinter`, `Boss` | `Core/CombatEnums.cs` |
 | `EnemyState` | `Idle`, `Chase`, `Attack`, `Reposition`, `Telegraph`, `Dash`, `Recover` | `Core/CombatEnums.cs` |
+| `MeleeEffectOwner` | `Player`, `Enemy` | `Core/CombatEnums.cs` |
 | `UpgradeId` | `Damage`, `AttackSpeed`, `MoveSpeed`, `MaxHealth`, `AbilityCooldown`, `SplashRadius` | `Core/UpgradeEnums.cs` |
 
 `UpgradeDefinition` (`Core/UpgradeDefinition.cs`) — текстовая карточка улучшения: `UpgradeId`, название и описание. `UpgradeCatalog` (`Core/UpgradeCatalog.cs`) — встроенный каталог всех шести улучшений MVP с русскими текстами.
@@ -84,22 +94,24 @@
 
 | Компонент | Поля | Файл | Назначение |
 |---|---|---|---|
-| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
+| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
 | `HuntWaveState` | `int AliveEnemies`, `int QueuedEnemies`, `int TotalEnemies`, `float SpawnTimer` | `Components/HuntComponents.cs` | Счётчики текущей волны |
 | `SpawnQueue` | `EnemyId Id` | `Components/HuntComponents.cs` | Буфер-очередь состава волны |
 | `UpgradeChoices` | `UpgradeId Id` | `Components/HuntComponents.cs` | Буфер из трёх вариантов улучшения для текущего экрана выбора |
 | `WaveEnemyTag` | — | `Components/HuntComponents.cs` | Враг создан волной и входит в её подсчёт |
 | `HuntCombatTag` | — | `Components/HuntComponents.cs` | Разрешение боя: есть только в фазе `WaveActive` |
 
-`HuntState`, `HuntWaveState`, буферы `SpawnQueue` и `UpgradeChoices` живут на одной синглтон-сущности, созданной `GameplayBootstrap`. `HuntPhase` (`Core/HuntEnums.cs`) содержит `Preparing`, `UpgradeSelection`, `WaveActive`, `WaveCleared`, `Victory`, `Defeat`, `Exited`.
+`HuntState`, `HuntWaveState`, буферы `SpawnQueue` и `UpgradeChoices` живут на одной синглтон-сущности, созданной `GameplayBootstrap`. `HuntPhase` (`Core/HuntEnums.cs`) содержит `Preparing`, `UpgradeSelection`, `WaveActive`, `WaveCleared`, `Victory`, `Defeat`, `Exited`, `BetweenWaves`.
 
 Поля выбора улучшения:
 
 - `UpgradeSeed` — seed выбора карточек; перевыбирается при старте и рестарте охоты;
-- `PendingWaveNumber` — волна, которая начнётся после выбора;
+- `PendingWaveNumber` — волна, которая начнётся после выбора улучшения или после решения «остаться»;
 - `UpgradeGenerationPending` — буфер `UpgradeChoices` нужно заполнить;
 - `SelectedUpgradeIndex` — индекс выбранной карточки, `-1` — выбор не сделан;
-- `UpgradeChoiceRequested` — UI просит применить выбранное улучшение.
+- `UpgradeChoiceRequested` — UI просит применить выбранное улучшение;
+- `ContinueRequested` — UI экрана решения просит продолжить охоту;
+- `ExitRequested` — выход из охоты (кнопка экрана решения или Esc).
 
 ---
 
@@ -109,7 +121,7 @@
 
 | № | Система | Тип | Порядок | Ответственность |
 |---|---|---|---|---|
-| 1 | `HuntStateSystem` | Burst | перед `WaveSpawnSystem` | Фазы охоты, старт, применение улучшения, поражение, победа, рестарт, выдача `HuntCombatTag` |
+| 1 | `HuntStateSystem` | Burst | перед `WaveSpawnSystem` | Фазы охоты, старт, решение между волнами, применение улучшения, поражение, победа, рестарт, выдача `HuntCombatTag` |
 | 2 | `UpgradeGenerationSystem` | Burst | после `HuntStateSystem`, перед `WaveSpawnSystem` | Заполнение `UpgradeChoices` тремя вариантами для будущей волны |
 | 3 | `WaveSpawnSystem` | Burst | после `HuntStateSystem` | Генерация состава волны в `SpawnQueue` |
 | 4 | `EnemySpawnSystem` | managed | после `WaveSpawnSystem` | Создание врагов группами с интервалом |
@@ -131,7 +143,7 @@
 
 Восемь боевых систем (5–12) требуют `HuntCombatTag` через `RequireForUpdate`. Компонент добавляет и снимает `HuntStateSystem`, поэтому бой тикает только в `WaveActive`. `DamageSystem`, `BossPhaseSystem`, `DeathSystem`, `RespawnSystem` и `PickupSystem` работают всегда: они дожимают уже заказанный урон, переводят босса в новую фазу, убирают трупы и подбирают дроп в паузе между волнами.
 
-Presentation-система `ViewSyncSystem` работает в `PresentationSystemGroup` и описана в [[Presentation]].
+Presentation-системы `ViewSyncSystem` и `MeleeAttackVisualSystem` работают в `PresentationSystemGroup` и описаны в [[Presentation]].
 
 Игрок и мёртвые сущности исключены из движения и атаки через `.WithNone<DeadTag>()`.
 
@@ -143,16 +155,20 @@ UpgradeSelection --UpgradeChoiceRequested--> WaveActive
 UpgradeSelection --Esc--> Exited
 WaveActive --игрок мёртв--> Defeat
 WaveActive --очередь и арена пусты--> WaveCleared
-WaveCleared --PhaseTimer истёк, волна не последняя--> UpgradeSelection (следующая волна)
+WaveCleared --PhaseTimer истёк, волна не последняя и номер следующей < DecisionMinWave--> UpgradeSelection (следующая волна)
+WaveCleared --PhaseTimer истёк, номер следующей >= DecisionMinWave--> BetweenWaves
+BetweenWaves --ContinueRequested--> UpgradeSelection (следующая волна)
+BetweenWaves --ExitRequested--> Exited
 WaveCleared --PhaseTimer истёк, последняя волна--> Victory
 WaveCleared --Esc--> Exited
 Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
 ```
 
 - Выбор улучшения показывается перед каждой волной, включая первую. Пока идёт выбор, `HuntCombatTag` снят, поэтому движение, атака, AI и снаряды не тикают — это и есть пауза симуляции.
+- Начиная со второй волны перед выбором улучшения открывается `BetweenWaves`: игрок решает, остаться в охоте (кнопка «Остаться», Space или Enter) или выйти (кнопка «Выйти из охоты» или Esc). Улучшения в этой фазе ещё не генерируются — буфер `UpgradeChoices` заполняется только после `ContinueRequested`. Порог задаёт `HuntDefaults.DecisionMinWave = 2`.
 - Применённое улучшение сразу меняет `Health`, `AttackStats`, `MoveSpeed` и `Ability` игрока; накопленные улучшения живут до конца охоты.
 - Стартовый экран показывает фазу `Preparing`, итоговый — `Victory`, `Defeat` и `Exited`.
-- Выход по Esc работает в `UpgradeSelection` и `WaveCleared`: побег во время волны — после MVP.
+- Выход по Esc работает в `UpgradeSelection`, `WaveCleared` и `BetweenWaves`: побег во время волны — после MVP.
 - Рестарт удаляет волновых врагов, снаряды и дроп, сбрасывает улучшения по `PlayerBaseStats`, лечит игрока, переносит его в центр, обнуляет кошелёк и открывает выбор улучшения для первой волны.
 
 ### 2.2 Генерация волны
@@ -251,6 +267,18 @@ Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
 
 Формула урона и правило брони описаны в `docs/Ru/Design/Combat.md`.
 
+### 3.4 Показ коллайдера ближнего удара
+
+Боевые системы не рисуют эффекты сами: они складывают факт удара в буфер `MeleeAttackEffects`:
+
+| Источник | Позиция | Радиус |
+|---|---|---|
+| `PlayerAttackSystem` (Splash-атака) | основная цель | `AttackStats.Radius` |
+| `EnemyAiSystem` (ближний бой) | враг | `AttackStats.Range + радиус врага + радиус игрока` |
+| `BossAiSystem` (ближний удар) | босс | `AttackStats.Range + радиус босса + радиус игрока` |
+
+Запись идёт через `MeleeEffectBuffer.TryAdd` только если синглтон-буфер существует: без него бой работает как раньше. Событие живёт до конца кадра, presentation-система `MeleeAttackVisualSystem` забирает его и рисует круг ровно того же радиуса — по нему видно, кто попал под удар. Способность «раскрутка» и снаряды событий не пишут: у первого урона нет отдельного коллайдера-цели, у второго есть собственное представление снаряда.
+
 ---
 
 ## 4. AI врагов
@@ -348,6 +376,7 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
 | Размер арены, скорость игрока | `Core/GameplayConstants.cs` |
 | Множители брони, конус прицела, пассивка, подсветка | `Core/CombatConstants.cs` |
 | Волны: число волн, коэффициент опасности, интервалы спавна, seed | `Core/HuntConstants.cs`, класс `HuntDefaults` |
+| Решение между волнами: минимальный номер волны | `Core/HuntConstants.cs`, класс `HuntDefaults` (`DecisionMinWave`) |
 | Пул волн: волны появления стрелка и спринтера, шансы выбора | `Core/HuntConstants.cs`, класс `WaveRuleDefaults` |
 | Боссовая волна: интервал и общее число волн | `Core/HuntConstants.cs`, класс `HuntDefaults` |
 | Улучшения: число карточек, величины бонусов, нижние пределы кулдаунов, `SeedOffset` | `Core/UpgradeRules.cs`, класс `UpgradeRuleDefaults` |
@@ -357,6 +386,7 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
 | Спринтер | `Core/CombatConstants.cs`, класс `SprinterDefaults` |
 | Босс и его вторая фаза | `Core/CombatConstants.cs`, класс `BossDefaults` |
 | Снаряды и ресурсы | `Core/CombatConstants.cs`, классы `ProjectileDefaults`, `PickupDefaults` |
+| Время и лимит событий показа коллайдеров удара | `Core/CombatConstants.cs`, класс `MeleeEffectDefaults` |
 | Настройка в инспекторе | `[SerializeField]` в `GameplayBootstrap` |
 
 Игровые значения и их обоснование — в `docs/Ru/Design/Character.md`, `docs/Ru/Design/Combat.md` и `docs/Ru/Design/Enemy.md`.
@@ -388,5 +418,7 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
 - Снаряды не сталкиваются с врагами, стенами и друг другом; коллизии только «снаряд — игрок».
 - Расталкивание учитывает только врагов; игрок в нём не участвует.
 - Дроп не имеет анимации и задержки появления.
+- Коллайдер удара показывается только у обычной Splash-атаки игрока, ближнего боя врагов и босса; у способности, снарядов и рывка спринтера своего круга нет.
+- Показ коллайдеров не настраивается в инспекторе: длительность и лимит очереди заданы константами `MeleeEffectDefaults`.
 
 MVP (M0–M6) завершён. Дальнейшие планы — в `docs/Ru/plans/mvp.md`.

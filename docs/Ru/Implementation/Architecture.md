@@ -1,7 +1,7 @@
 # Архитектура
 
-Версия: v0.5  
-Обновлено: 14.11.2026
+Версия: v0.6  
+Обновлено: 15.11.2026
 
 ---
 
@@ -41,12 +41,13 @@ SimulationSystemGroup
      |
      v
 ViewSyncSystem (PresentationSystemGroup)
+MeleeAttackVisualSystem (PresentationSystemGroup)
      |
      v
 GameObject + SpriteRenderer
      |
      v
-HudController (uGUI)
+HudController (uGUI: здоровье игрока, способность, полоса босса)
 ```
 
 ---
@@ -87,6 +88,7 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 
 - сущность `ArenaBounds` с половиной размеров арены;
 - сущность-синглтон с буфером `DamageRequests`;
+- сущность-синглтон с буфером `MeleeAttackEffects` для показа коллайдеров ближних ударов;
 - сущность-синглтон `ResourceWallet` для собранных ресурсов;
 - сущность `HuntState` + `HuntWaveState` + буфер `SpawnQueue`;
 - сущность игрока со всеми боевыми компонентами;
@@ -132,7 +134,7 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 | `Ground` | `SpriteRenderer` (Tiled) | Земля 24×14 |
 | `Gameplay` | `GameplayBootstrap`, `PresentationBootstrap`, `InputBridge` | Точка сборки мира и presentation |
 | `Gameplay/Views` | `Transform` | Корень создаваемых view-объектов |
-| `HUD` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `HudController` | Полосы здоровья и способности, текст здоровья `current/max` |
+| `HUD` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `HudController` | Полосы здоровья и способности, текст здоровья `current/max`, полоса босса (создаётся в рантайме) |
 
 `HUD` — Screen Space Overlay, масштабируется от 1920×1080.
 
@@ -153,10 +155,11 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 - Добавление и удаление компонентов выполняется через `EntityCommandBuffer`.
 - Внутри итерации запроса нельзя уничтожать сущности напрямую.
 - Урон сначала складывается в буфер `DamageRequests`, затем применяется `DamageSystem`.
+- События ближних ударов складываются в буфер `MeleeAttackEffects`; боевые системы не создают эффекты напрямую, их показывает presentation-слой.
 
 ### 5.3 Конфигурация
 
-- Числа по умолчанию хранятся в `Hunter.Core` (`BerserkDefaults`, `SnowBeastDefaults`, `NorthernShooterDefaults`, `SprinterDefaults`, `BossDefaults`, `ProjectileDefaults`, `PickupDefaults`, `CombatConstants`, `HuntDefaults`, `WaveRuleDefaults`).
+- Числа по умолчанию хранятся в `Hunter.Core` (`BerserkDefaults`, `SnowBeastDefaults`, `NorthernShooterDefaults`, `SprinterDefaults`, `BossDefaults`, `ProjectileDefaults`, `PickupDefaults`, `MeleeEffectDefaults`, `CombatConstants`, `HuntDefaults`, `WaveRuleDefaults`).
 - Состав врагов задаётся каталогом `EnemyCatalog` (`ScriptableObject`); если ассет не назначен, используется встроенный каталог `EnemyCatalog.CreateDefault()`.
 - Значения, которые должны настраиваться в редакторе, дублируются в `[SerializeField]` у `GameplayBootstrap`.
 - Игровые правила и баланс фиксируются в `docs/Ru/Design/`.
@@ -219,6 +222,7 @@ Assets/Hunter/
         ProjectileComponents.cs
         ViewComponents.cs
       Spawning/EnemyFactory.cs
+      Effects/MeleeEffectBuffer.cs
       Systems/
         HuntStateSystem.cs
         WaveSpawnSystem.cs
@@ -246,6 +250,7 @@ Assets/Hunter/
       Input/InputBridge.cs
       UI/HudController.cs
       UI/HuntScreenSystem.cs
+      Views/MeleeAttackVisualSystem.cs
       Views/ViewPrefabRegistry.cs
       Views/ViewSyncSystem.cs
 ```

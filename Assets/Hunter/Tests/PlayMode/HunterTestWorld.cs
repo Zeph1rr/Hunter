@@ -68,6 +68,9 @@ namespace Hunter.Tests.PlayMode
 
             DamageRequestsEntity = entityManager.CreateEntity(typeof(DamageRequests));
 
+            // Парный буфер к GameplayBootstrap: боевые системы складывают сюда события ударов.
+            MeleeEffectsEntity = entityManager.CreateEntity(typeof(MeleeAttackEffects));
+
             WalletEntity = entityManager.CreateEntity(typeof(ResourceWallet));
             entityManager.SetComponentData(WalletEntity, new ResourceWallet { Value = 0 });
 
@@ -96,6 +99,8 @@ namespace Hunter.Tests.PlayMode
 
         public Entity DamageRequestsEntity { get; }
 
+        public Entity MeleeEffectsEntity { get; }
+
         public EnemyCatalog Catalog { get; }
 
         /// <summary>Сдвигает время мира и обновляет системы заданное число кадров.</summary>
@@ -123,6 +128,7 @@ namespace Hunter.Tests.PlayMode
             hunt.StartRequested = false;
             hunt.RestartRequested = false;
             hunt.ExitRequested = false;
+            hunt.ContinueRequested = false;
             EntityManager.SetComponentData(HuntEntity, hunt);
 
             var wave = EntityManager.GetComponentData<HuntWaveState>(HuntEntity);
@@ -154,6 +160,20 @@ namespace Hunter.Tests.PlayMode
         {
             var hunt = GetHunt();
             hunt.RestartRequested = requested;
+            EntityManager.SetComponentData(HuntEntity, hunt);
+        }
+
+        public void SetContinueRequested(bool requested)
+        {
+            var hunt = GetHunt();
+            hunt.ContinueRequested = requested;
+            EntityManager.SetComponentData(HuntEntity, hunt);
+        }
+
+        public void SetExitRequested(bool requested)
+        {
+            var hunt = GetHunt();
+            hunt.ExitRequested = requested;
             EntityManager.SetComponentData(HuntEntity, hunt);
         }
 
@@ -262,7 +282,8 @@ namespace Hunter.Tests.PlayMode
                 UpgradeChoiceRequested = false,
                 StartRequested = false,
                 RestartRequested = false,
-                ExitRequested = false
+                ExitRequested = false,
+                ContinueRequested = false
             };
         }
 

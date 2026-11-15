@@ -176,6 +176,24 @@ namespace Hunter.Core
     }
 
     /// <summary>
+    /// Параметры показа коллайдера ближнего удара.
+    /// </summary>
+    public static class MeleeEffectDefaults
+    {
+        /// <summary>Сколько секунд виден коллайдер удара.</summary>
+        public const float Duration = 0.22f;
+
+        /// <summary>
+        /// Сколько событий можно накопить, если presentation-слой не успевает их забрать.
+        /// Защищает буфер от бесконечного роста в тестах и при отключённом HUD.
+        /// </summary>
+        public const int MaxQueued = 64;
+
+        /// <summary>Минимальный радиус, ниже которого событие не отображается.</summary>
+        public const float MinRadius = 0.05f;
+    }
+
+    /// <summary>
     /// Стартовые характеристики Берсерка для M1.
     /// </summary>
     public static class BerserkDefaults

@@ -64,6 +64,18 @@ namespace Hunter.Presentation.UI
         private const string StatusObjectName = "Status";
         private const string StatusFormat = "Волна {0}/{1}    Ресурсы: {2}";
 
+        private const string DecisionPanelName = "DecisionPanel";
+        private const string DecisionTitleObjectName = "DecisionTitle";
+        private const string DecisionHintObjectName = "DecisionHint";
+        private const string DecisionTitle = "ПРОДОЛЖИТЬ ОХОТУ?";
+        private const string DecisionHintFormat = "Волна {0} из {1} пройдена";
+        private const string StayButtonLabel = "Остаться";
+        private const string ExitButtonLabel = "Выйти из охоты";
+        private const string StayButtonName = "StayButton";
+        private const string ExitButtonName = "ExitButton";
+        private const string DecisionStayMessage = "[HuntUI] решение: остаться";
+        private const string DecisionExitMessage = "[HuntUI] решение: выйти";
+
         private const int ScreenSortingOrder = 10;
         private const float OverlayAlpha = 0.78f;
         private const float TitleFontSize = 72f;
@@ -76,6 +88,9 @@ namespace Hunter.Presentation.UI
         private const float UpgradeCardDescriptionFontSize = 26f;
         private const float UpgradeCardHotkeyFontSize = 30f;
         private const float StatusFontSize = 30f;
+        private const float DecisionTitleFontSize = 56f;
+        private const float DecisionHintFontSize = 30f;
+        private const float DecisionButtonFontSize = 32f;
         private const float MatchWidthOrHeight = 0.5f;
 
         private const float UpgradeCardWidth = 420f;
@@ -93,6 +108,10 @@ namespace Hunter.Presentation.UI
         private static readonly Color OverlayColor = new Color(0.05f, 0.07f, 0.1f, OverlayAlpha);
         private static readonly Color ButtonColor = new Color(0.36f, 0.56f, 0.95f, 1f);
         private static readonly Color ButtonHoverColor = new Color(0.47f, 0.66f, 1f, 1f);
+        private static readonly Color StayButtonColor = new Color(0.3f, 0.6f, 0.36f, 1f);
+        private static readonly Color StayButtonHoverColor = new Color(0.4f, 0.75f, 0.46f, 1f);
+        private static readonly Color ExitButtonColor = new Color(0.62f, 0.28f, 0.26f, 1f);
+        private static readonly Color ExitButtonHoverColor = new Color(0.78f, 0.36f, 0.33f, 1f);
         private static readonly Color UpgradeCardColor = new Color(0.13f, 0.18f, 0.28f, 0.98f);
         private static readonly Color UpgradeCardHoverColor = new Color(0.2f, 0.28f, 0.42f, 1f);
 
@@ -101,15 +120,21 @@ namespace Hunter.Presentation.UI
         private GameObject _startPanel;
         private GameObject _resultPanel;
         private GameObject _upgradePanel;
+        private GameObject _decisionPanel;
         private Text _resultTitle;
         private Text _resultSubtitle;
         private Text _resultResources;
         private Text _upgradeHint;
         private Text _statusText;
+        private Text _decisionHint;
         private Image _startButtonImage;
         private Image _resultButtonImage;
+        private Image _stayButtonImage;
+        private Image _exitButtonImage;
         private RectTransform _startButtonRect;
         private RectTransform _resultButtonRect;
+        private RectTransform _stayButtonRect;
+        private RectTransform _exitButtonRect;
         private readonly Image[] _upgradeCardImages = new Image[UpgradeRuleDefaults.ChoiceCount];
         private readonly RectTransform[] _upgradeCardRects = new RectTransform[UpgradeRuleDefaults.ChoiceCount];
         private readonly Text[] _upgradeCardTitles = new Text[UpgradeRuleDefaults.ChoiceCount];
@@ -119,6 +144,7 @@ namespace Hunter.Presentation.UI
         private float _startShownAt;
         private float _resultShownAt;
         private float _upgradeShownAt;
+        private float _decisionShownAt;
         private bool _upgradePopulated;
         private int _populatedWave = int.MinValue;
         private bool _diagnosticsLogged;
@@ -154,15 +180,16 @@ namespace Hunter.Presentation.UI
             if (!SystemAPI.TryGetSingleton<HuntState>(out var hunt))
             {
                 // Пока bootstrap не создал HuntState, показываем стартовый экран.
-                SetPanelsVisible(true, false, false);
+                SetPanelsVisible(true, false, false, false);
                 return;
             }
 
             var showStart = hunt.Phase == HuntPhase.Preparing;
             var showResult = hunt.Phase is HuntPhase.Victory or HuntPhase.Defeat or HuntPhase.Exited;
             var showUpgrade = hunt.Phase == HuntPhase.UpgradeSelection;
+            var showDecision = hunt.Phase == HuntPhase.BetweenWaves;
 
-            SetPanelsVisible(showStart, showResult, showUpgrade);
+            SetPanelsVisible(showStart, showResult, showUpgrade, showDecision);
 
             if (showResult)
             {
@@ -174,9 +201,15 @@ namespace Hunter.Presentation.UI
                 UpdateUpgradePanel(hunt);
             }
 
+            if (showDecision)
+            {
+                UpdateDecisionPanel(hunt);
+            }
+
             UpdateStatus(hunt);
             HandleConfirmInput(showStart, showResult);
             HandleUpgradeInput(showUpgrade);
+            HandleDecisionInput(showDecision);
         }
 
         /// <summary>
@@ -194,8 +227,8 @@ namespace Hunter.Presentation.UI
             var buttonRect = showResult ? _resultButtonRect : _startButtonRect;
             var overButton = IsPointerOver(buttonRect);
 
-            UpdateButtonTint(_startButtonImage, showStart, showStart && overButton);
-            UpdateButtonTint(_resultButtonImage, showResult, showResult && overButton);
+            UpdateButtonTint(_startButtonImage, showStart, showStart && overButton, ButtonColor, ButtonHoverColor);
+            UpdateButtonTint(_resultButtonImage, showResult, showResult && overButton, ButtonColor, ButtonHoverColor);
 
             var shownAt = showResult ? _resultShownAt : _startShownAt;
             if (UnityEngine.Time.unscaledTime - shownAt < ConfirmGuardSeconds)
@@ -253,14 +286,19 @@ namespace Hunter.Presentation.UI
         }
 
         /// <summary>Подсветка кнопки без uGUI-событий: цвет меняется по положению курсора.</summary>
-        private static void UpdateButtonTint(Image image, bool visible, bool hovered)
+        private static void UpdateButtonTint(
+            Image image,
+            bool visible,
+            bool hovered,
+            Color normalColor,
+            Color hoveredColor)
         {
             if (image == null)
             {
                 return;
             }
 
-            var color = visible && hovered ? ButtonHoverColor : ButtonColor;
+            var color = visible && hovered ? hoveredColor : normalColor;
             if (image.color != color)
             {
                 image.color = color;
@@ -322,6 +360,52 @@ namespace Hunter.Presentation.UI
             {
                 RequestUpgrade(2);
             }
+        }
+
+        /// <summary>
+        /// Выбор между «остаться» и «выйти»: клик по кнопке или Space/Enter для продолжения.
+        /// Esc обрабатывается InputBridge и тоже завершает охоту.
+        /// </summary>
+        private void HandleDecisionInput(bool showDecision)
+        {
+            if (!showDecision)
+            {
+                return;
+            }
+
+            var overStay = IsPointerOver(_stayButtonRect);
+            var overExit = IsPointerOver(_exitButtonRect);
+
+            UpdateButtonTint(_stayButtonImage, true, overStay, StayButtonColor, StayButtonHoverColor);
+            UpdateButtonTint(_exitButtonImage, true, overExit, ExitButtonColor, ExitButtonHoverColor);
+
+            if (UnityEngine.Time.unscaledTime - _decisionShownAt < ConfirmGuardSeconds)
+            {
+                return;
+            }
+
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                if (overStay)
+                {
+                    RequestContinue();
+                    return;
+                }
+
+                if (overExit)
+                {
+                    RequestExit();
+                }
+
+                return;
+            }
+
+            if (!IsKeyboardConfirmPressed())
+            {
+                return;
+            }
+
+            RequestContinue();
         }
 
         /// <summary>Подсветка карточки улучшения при наведении.</summary>
@@ -388,6 +472,63 @@ namespace Hunter.Presentation.UI
             _populatedWave = hunt.PendingWaveNumber;
         }
 
+        /// <summary>Показывает, какая волна пройдена.</summary>
+        private void UpdateDecisionPanel(HuntState hunt)
+        {
+            if (_decisionHint == null)
+            {
+                return;
+            }
+
+            var value = string.Format(DecisionHintFormat, hunt.WaveNumber, hunt.TotalWaves);
+            if (_decisionHint.text != value)
+            {
+                _decisionHint.text = value;
+            }
+        }
+
+        /// <summary>Ставит в HuntState запрос на продолжение охоты. Применяет его HuntStateSystem.</summary>
+        private void RequestContinue()
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            if (state.Phase != HuntPhase.BetweenWaves || state.ContinueRequested)
+            {
+                return;
+            }
+
+            state.ContinueRequested = true;
+            EntityManager.SetComponentData(huntEntity, state);
+            Debug.Log(DecisionStayMessage);
+        }
+
+        /// <summary>Ставит в HuntState запрос на выход из охоты с экрана решения.</summary>
+        private void RequestExit()
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            if (state.Phase != HuntPhase.BetweenWaves || state.ExitRequested)
+            {
+                return;
+            }
+
+            state.ExitRequested = true;
+            EntityManager.SetComponentData(huntEntity, state);
+            Debug.Log(DecisionExitMessage);
+        }
+
         /// <summary>Ставит в HuntState запрос на выбор улучшения. Применяет его HuntStateSystem.</summary>
         private void RequestUpgrade(int index)
         {
@@ -436,7 +577,8 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var visible = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.WaveActive or HuntPhase.WaveCleared;
+            var visible = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.BetweenWaves
+                or HuntPhase.WaveActive or HuntPhase.WaveCleared;
             if (_statusText.enabled != visible)
             {
                 _statusText.enabled = visible;
@@ -447,7 +589,9 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var wave = hunt.Phase == HuntPhase.UpgradeSelection ? hunt.PendingWaveNumber : hunt.WaveNumber;
+            var wave = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.BetweenWaves
+                ? hunt.PendingWaveNumber
+                : hunt.WaveNumber;
             var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
             var value = string.Format(StatusFormat, wave, hunt.TotalWaves, resources);
 
@@ -547,7 +691,7 @@ namespace Hunter.Presentation.UI
             return button != null ? button.transform as RectTransform : null;
         }
 
-        private void SetPanelsVisible(bool showStart, bool showResult, bool showUpgrade)
+        private void SetPanelsVisible(bool showStart, bool showResult, bool showUpgrade, bool showDecision)
         {
             if (_startPanel != null && _startPanel.activeSelf != showStart)
             {
@@ -575,6 +719,15 @@ namespace Hunter.Presentation.UI
                     _upgradeShownAt = UnityEngine.Time.unscaledTime;
                     _upgradePopulated = false;
                     _populatedWave = int.MinValue;
+                }
+            }
+
+            if (_decisionPanel != null && _decisionPanel.activeSelf != showDecision)
+            {
+                _decisionPanel.SetActive(showDecision);
+                if (showDecision)
+                {
+                    _decisionShownAt = UnityEngine.Time.unscaledTime;
                 }
             }
         }
@@ -709,6 +862,8 @@ namespace Hunter.Presentation.UI
 
             _upgradePanel = BuildUpgradePanel(font);
             _upgradePanel.SetActive(false);
+            _decisionPanel = BuildDecisionPanel(font);
+            _decisionPanel.SetActive(false);
             _statusText = CreateStatusText(font);
 
             _startPanel.SetActive(true);
@@ -749,6 +904,80 @@ namespace Hunter.Presentation.UI
             }
 
             return panelRect.gameObject;
+        }
+
+        /// <summary>Собирает экран решения между волнами: заголовок, подпись и две кнопки.</summary>
+        private GameObject BuildDecisionPanel(Font font)
+        {
+            var panelRect = CreateRect(DecisionPanelName, _canvasObject.transform);
+            Stretch(panelRect);
+
+            var background = panelRect.gameObject.AddComponent<Image>();
+            background.color = OverlayColor;
+
+            CreateText(
+                DecisionTitleObjectName,
+                panelRect,
+                font,
+                DecisionTitle,
+                DecisionTitleFontSize,
+                new Vector2(0.1f, 0.62f),
+                new Vector2(0.9f, 0.8f));
+
+            _decisionHint = CreateText(
+                DecisionHintObjectName,
+                panelRect,
+                font,
+                string.Empty,
+                DecisionHintFontSize,
+                new Vector2(0.1f, 0.54f),
+                new Vector2(0.9f, 0.62f));
+
+            _stayButtonImage = CreateDecisionButton(
+                font,
+                panelRect,
+                StayButtonName,
+                StayButtonLabel,
+                new Vector2(0.26f, 0.34f),
+                new Vector2(0.47f, 0.46f),
+                StayButtonColor,
+                out _stayButtonRect);
+
+            _exitButtonImage = CreateDecisionButton(
+                font,
+                panelRect,
+                ExitButtonName,
+                ExitButtonLabel,
+                new Vector2(0.53f, 0.34f),
+                new Vector2(0.74f, 0.46f),
+                ExitButtonColor,
+                out _exitButtonRect);
+
+            return panelRect.gameObject;
+        }
+
+        /// <summary>Создаёт кнопку экрана решения и кеширует её картинку и прямоугольник.</summary>
+        private static Image CreateDecisionButton(
+            Font font,
+            RectTransform parent,
+            string name,
+            string label,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Color color,
+            out RectTransform rect)
+        {
+            rect = CreateRect(name, parent);
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = color;
+
+            CreateText("Label", rect, font, label, DecisionButtonFontSize, Vector2.zero, Vector2.one);
+            return image;
         }
 
         /// <summary>Создаёт одну карточку улучшения и кеширует её части для кликов и подсветки.</summary>

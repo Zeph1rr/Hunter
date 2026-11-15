@@ -53,4 +53,11 @@ namespace Hunter.Core
         /// <summary>Спринтер уязвим после рывка.</summary>
         Recover = 6
     }
+
+    /// <summary>Кто нанёс ближний удар: от этого зависит цвет коллайдера атаки.</summary>
+    public enum MeleeEffectOwner
+    {
+        Player = 0,
+        Enemy = 1
+    }
 }

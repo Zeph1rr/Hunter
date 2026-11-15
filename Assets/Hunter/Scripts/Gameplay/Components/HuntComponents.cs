@@ -45,6 +45,9 @@ namespace Hunter.Gameplay.Components
 
         /// <summary>Запрос выхода между волнами по Esc.</summary>
         public bool ExitRequested;
+
+        /// <summary>Запрос «остаться в охоте» с экрана решения между волнами.</summary>
+        public bool ContinueRequested;
     }
 
     /// <summary>Счётчики текущей волны.</summary>
