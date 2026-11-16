@@ -22,6 +22,7 @@ namespace Hunter.Tests.PlayMode
         private const float DropEnemyPositionX = -4f;
         private const float PickupPositionX = 0.2f;
         private const int PickupValue = 5;
+        private const float HealPickupDamage = 40f;
         private const int FramesForCombat = 3;
 
         private HunterTestWorld _scenario;
@@ -126,7 +127,8 @@ namespace Hunter.Tests.PlayMode
             _scenario.Step();
 
             Assert.That(_scenario.EntityManager.Exists(enemy), Is.False);
-            Assert.That(_scenario.CountEntities<PickupTag>(), Is.EqualTo(SnowBeastDefaults.DropAmount));
+            Assert.That(_scenario.CountEntities<ResourceDrop>(), Is.EqualTo(SnowBeastDefaults.DropAmount));
+            Assert.That(_scenario.CountEntities<HealDrop>(), Is.LessThanOrEqualTo(1));
             Assert.That(_scenario.GetWallet(), Is.Zero);
         }
 
@@ -146,6 +148,33 @@ namespace Hunter.Tests.PlayMode
 
             Assert.That(_scenario.GetWallet(), Is.EqualTo(PickupValue * PickupDefaults.Value));
             Assert.That(entityManager.Exists(pickup), Is.False);
+        }
+
+        [Test]
+        public void HealPickup_RestoresPlayerHealth()
+        {
+            var entityManager = _scenario.EntityManager;
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth - HealPickupDamage);
+            var pickup = CreateHealPickup(PickupPositionX);
+
+            _scenario.Step();
+
+            var expected = BerserkDefaults.MaxHealth - HealPickupDamage + PickupDefaults.HealAmount;
+            Assert.That(_scenario.GetPlayerHealth().Current, Is.EqualTo(expected).Within(Tolerance));
+            Assert.That(entityManager.Exists(pickup), Is.False);
+            Assert.That(_scenario.GetWallet(), Is.Zero);
+        }
+
+        [Test]
+        public void HealPickup_DoesNotExceedMaxHealth()
+        {
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth);
+            CreateHealPickup(PickupPositionX);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetPlayerHealth().Current, Is.EqualTo(BerserkDefaults.MaxHealth).Within(Tolerance));
+            Assert.That(_scenario.CountEntities<HealDrop>(), Is.Zero);
         }
 
         [Test]
@@ -331,6 +360,20 @@ namespace Hunter.Tests.PlayMode
             Assert.That(effect.Owner, Is.EqualTo(MeleeEffectOwner.Player));
             Assert.That(effect.Radius, Is.EqualTo(BerserkDefaults.SplashRadius).Within(Tolerance));
             Assert.That(effect.Position.x, Is.EqualTo(MeleePositionX).Within(Tolerance));
+        }
+
+        /// <summary>Создаёт лечебный предмет рядом с игроком и возвращает его сущность.</summary>
+        private Entity CreateHealPickup(float positionX)
+        {
+            var entityManager = _scenario.EntityManager;
+            var pickup = entityManager.CreateEntity();
+            entityManager.AddComponentData(pickup, new PickupTag());
+            entityManager.AddComponentData(pickup, new HealDrop { Amount = PickupDefaults.HealAmount });
+            entityManager.AddComponentData(pickup, new CollisionRadius { Value = PickupDefaults.CollisionRadius });
+            entityManager.AddComponentData(
+                pickup,
+                LocalTransform.FromPosition(new float3(positionX, 0f, 0f)));
+            return pickup;
         }
     }
 }

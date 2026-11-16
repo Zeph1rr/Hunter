@@ -1,7 +1,7 @@
 # ECS-реализация
 
-Версия: v0.7  
-Обновлено: 15.11.2026
+Версия: v0.8  
+Обновлено: 16.11.2026
 
 ---
 
@@ -45,7 +45,7 @@
 | `EnemyAi` | `EnemyRole Role`, `EnemyState State`, `float PreferredDistance` | `Components/EnemyComponents.cs` | Поведение врага |
 | `DesiredVelocity` | `float2 Value` | `Components/EnemyComponents.cs` | Направление движения от AI |
 | `ProjectileSpawner` | `Speed`, `Lifetime`, `Radius`, `float4 Tint`, `Scale` | `Components/EnemyComponents.cs` | Параметры снаряда стрелка и босса |
-| `DropOnDeath` | `int Count`, `float4 Tint`, `Scale` | `Components/EnemyComponents.cs` | Награда за убийство |
+| `DropOnDeath` | `int Count`, `float4 Tint`, `Scale`, `float4 HealTint`, `HealScale` | `Components/EnemyComponents.cs` | Награда за убийство: ресурсы и редкий лечебный предмет |
 | `ChargeAttack` | `MinRange`, `MaxRange`, `TelegraphTime`, `DashSpeed`, `DashDuration`, `Damage`, `RecoverTime`, `Cooldown`, `ContactPadding`, `Timer`, `CooldownRemaining`, `bool HitRegistered` | `Components/EnemyComponents.cs` | Этапы рывка спринтера |
 | `BossTag` | — | `Components/EnemyComponents.cs` | Маркер босса |
 | `BossState` | `int Phase`, `float ProjectileTimer`, `bool SummonDone` | `Components/EnemyComponents.cs` | Фаза босса, таймер снаряда и флаг призыва |
@@ -68,6 +68,7 @@
 | `Projectile` | `Damage`, `Speed`, `Lifetime`, `Remaining`, `HitRadius`, `float2 Direction`, `Entity Owner` | `Components/ProjectileComponents.cs` | Полёт и урон снаряда |
 | `PickupTag` | — | `Components/PickupComponents.cs` | Маркер выпавшего предмета |
 | `ResourceDrop` | `int Value` | `Components/PickupComponents.cs` | Сколько ресурсов даёт предмет |
+| `HealDrop` | `float Amount` | `Components/PickupComponents.cs` | Сколько здоровья восстанавливает предмет |
 | `ResourceWallet` | `int Value` | `Components/PickupComponents.cs` | Собранные ресурсы, синглтон |
 
 ### 1.5 Enum-ы и определения
@@ -363,8 +364,8 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
   - возвращает сущность в `SpawnPosition`;
   - сбрасывает подсветку;
   - удаляет `DeadTag`.
-- `DeathSystem` уничтожает врагов с `DeadTag` без `RespawnOnDeath`. Если у врага есть `DropOnDeath`, рядом с местом смерти создаётся `DropOnDeath.Count` предметов с `PickupTag`, `ResourceDrop`, `ViewId = ViewIds.Resource`, случайным разлётом `0.15…0.45` и общим цветом `PickupDefaults.Tint`.
-- `PickupSystem` уничтожает предметы в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius` и прибавляет `ResourceDrop.Value × PickupDefaults.Value` в `ResourceWallet`.
+- `DeathSystem` уничтожает врагов с `DeadTag` без `RespawnOnDeath`. Если у врага есть `DropOnDeath`, рядом с местом смерти создаётся `DropOnDeath.Count` предметов с `PickupTag`, `ResourceDrop`, `ViewId = ViewIds.Resource`, случайным разлётом `0.15…0.45` и общим цветом `PickupDefaults.Tint`. Дополнительно система бросает `PickupDefaults.HealChance` (5%) и при удаче добавляет ещё один предмет с `HealDrop`, `ViewId = ViewIds.Heal`, цветом `DropOnDeath.HealTint` и масштабом `DropOnDeath.HealScale`.
+- `PickupSystem` уничтожает предметы в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius`: ресурсы прибавляют `ResourceDrop.Value × PickupDefaults.Value` в `ResourceWallet`, лечебные предметы увеличивают `Health.Current` на `HealDrop.Amount` с ограничением по `Health.Max`.
 - Смерть игрока не завершает охоту мгновенно: `HuntStateSystem` видит, что нет живой сущности с `PlayerTag`, и переводит фазу в `Defeat`. Отдельного респавна игрока нет.
 
 ---

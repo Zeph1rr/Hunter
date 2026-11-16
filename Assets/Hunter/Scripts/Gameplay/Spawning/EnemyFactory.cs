@@ -61,7 +61,9 @@ namespace Hunter.Gameplay.Spawning
             {
                 Count = definition.DropAmount,
                 Tint = ToFloat4(PickupDefaults.Tint),
-                Scale = PickupDefaults.ViewScale
+                Scale = PickupDefaults.ViewScale,
+                HealTint = ToFloat4(PickupDefaults.HealTint),
+                HealScale = PickupDefaults.HealViewScale
             });
 
             if (definition.Role == EnemyRole.Ranged || definition.Role == EnemyRole.Boss)

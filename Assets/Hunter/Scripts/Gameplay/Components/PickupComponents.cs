@@ -13,6 +13,12 @@ namespace Hunter.Gameplay.Components
         public int Value;
     }
 
+    /// <summary>Сколько здоровья восстанавливает предмет при подборе.</summary>
+    public struct HealDrop : IComponentData
+    {
+        public float Amount;
+    }
+
     /// <summary>Собранные за охоту ресурсы. Живёт на синглтон-сущности.</summary>
     public struct ResourceWallet : IComponentData
     {

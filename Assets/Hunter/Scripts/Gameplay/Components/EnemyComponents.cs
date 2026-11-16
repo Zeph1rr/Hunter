@@ -43,6 +43,10 @@ namespace Hunter.Gameplay.Components
         public int Count;
         public float4 Tint;
         public float Scale;
+
+        /// <summary>Цвет и масштаб редкого лечебного предмета; ресурсы их не используют.</summary>
+        public float4 HealTint;
+        public float HealScale;
     }
 
     /// <summary>

@@ -173,6 +173,18 @@ namespace Hunter.Core
 
         /// <summary>Цвет представления предмета. Общий для всех ресурсов MVP.</summary>
         public static readonly Color Tint = new Color(0.42f, 0.9f, 0.55f, 1f);
+
+        /// <summary>Шанс, что вместе с ресурсами из врага выпадет лечебный предмет.</summary>
+        public const float HealChance = 0.05f;
+
+        /// <summary>Сколько здоровья восстанавливает лечебный предмет.</summary>
+        public const float HealAmount = 15f;
+
+        /// <summary>Масштаб представления лечебного предмета: чуть крупнее ресурса.</summary>
+        public const float HealViewScale = 0.45f;
+
+        /// <summary>Цвет представления лечебного предмета.</summary>
+        public static readonly Color HealTint = new Color(0.95f, 0.32f, 0.36f, 1f);
     }
 
     /// <summary>

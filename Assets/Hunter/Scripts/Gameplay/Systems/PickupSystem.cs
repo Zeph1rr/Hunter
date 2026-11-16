@@ -9,7 +9,8 @@ using Unity.Transforms;
 namespace Hunter.Gameplay.Systems
 {
     /// <summary>
-    /// Подбирает предметы, оказавшиеся рядом с игроком, и пополняет кошелёк ресурсов.
+    /// Подбирает предметы, оказавшиеся рядом с игроком: ресурсы уходят в кошелёк,
+    /// лечебные предметы восстанавливают здоровье.
     /// </summary>
     [BurstCompile]
     [UpdateInGroup(typeof(SimulationSystemGroup))]
@@ -46,9 +47,12 @@ namespace Hunter.Gameplay.Systems
             var playerPosition = SystemAPI.GetComponentRO<LocalTransform>(playerEntity).ValueRO.Position.xy;
             var playerRadius = SystemAPI.GetComponentRO<CollisionRadius>(playerEntity).ValueRO.Value;
             var collectDistance = playerRadius + PickupDefaults.CollectRadius;
+            var collectDistanceSq = collectDistance * collectDistance;
 
             var wallet = SystemAPI.GetComponentRW<ResourceWallet>(_walletQuery.GetSingletonEntity());
+            var health = SystemAPI.GetComponentRW<Health>(playerEntity);
             var collected = 0;
+            var healed = 0f;
 
             var ecb = new EntityCommandBuffer(Allocator.Temp);
 
@@ -57,8 +61,7 @@ namespace Hunter.Gameplay.Systems
                          .WithAll<PickupTag>()
                          .WithEntityAccess())
             {
-                var distanceSq = math.distancesq(transform.ValueRO.Position.xy, playerPosition);
-                if (distanceSq > collectDistance * collectDistance)
+                if (!IsInRange(transform.ValueRO.Position.xy, playerPosition, collectDistanceSq))
                 {
                     continue;
                 }
@@ -67,10 +70,34 @@ namespace Hunter.Gameplay.Systems
                 ecb.DestroyEntity(entity);
             }
 
+            foreach (var (transform, drop, entity) in SystemAPI
+                         .Query<RefRO<LocalTransform>, RefRO<HealDrop>>()
+                         .WithAll<PickupTag>()
+                         .WithEntityAccess())
+            {
+                if (!IsInRange(transform.ValueRO.Position.xy, playerPosition, collectDistanceSq))
+                {
+                    continue;
+                }
+
+                healed += drop.ValueRO.Amount;
+                ecb.DestroyEntity(entity);
+            }
+
             wallet.ValueRW.Value += collected;
+
+            if (healed > 0f)
+            {
+                health.ValueRW.Current = math.min(health.ValueRO.Current + healed, health.ValueRO.Max);
+            }
 
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
+        }
+
+        private static bool IsInRange(float2 itemPosition, float2 playerPosition, float collectDistanceSq)
+        {
+            return math.distancesq(itemPosition, playerPosition) <= collectDistanceSq;
         }
     }
 }

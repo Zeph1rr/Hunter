@@ -10,6 +10,7 @@ namespace Hunter.Gameplay.Systems
 {
     /// <summary>
     /// Уничтожает мёртвых врагов без возрождения и создаёт дроп ресурсов.
+    /// С шансом <see cref="PickupDefaults.HealChance"/> рядом дополнительно падает лечебный предмет.
     /// </summary>
     [BurstCompile]
     [UpdateInGroup(typeof(SimulationSystemGroup))]
@@ -43,9 +44,12 @@ namespace Hunter.Gameplay.Systems
 
                 for (var index = 0; index < drop.ValueRO.Count; index++)
                 {
-                    var direction = _random.NextFloat2Direction();
-                    var distance = _random.NextFloat(MinScatter, MaxScatter);
-                    SpawnPickup(ref ecb, origin + direction * distance, drop.ValueRO.Tint, drop.ValueRO.Scale);
+                    SpawnResource(ref ecb, Scatter(origin), drop.ValueRO.Tint, drop.ValueRO.Scale);
+                }
+
+                if (_random.NextFloat() < PickupDefaults.HealChance)
+                {
+                    SpawnHeal(ref ecb, Scatter(origin), drop.ValueRO.HealTint, drop.ValueRO.HealScale);
                 }
 
                 ecb.DestroyEntity(entity);
@@ -64,17 +68,45 @@ namespace Hunter.Gameplay.Systems
             ecb.Dispose();
         }
 
-        private static void SpawnPickup(ref EntityCommandBuffer ecb, float2 position, float4 tint, float scale)
+        /// <summary>Случайная точка рядом с местом смерти.</summary>
+        private float2 Scatter(float2 origin)
+        {
+            var direction = _random.NextFloat2Direction();
+            var distance = _random.NextFloat(MinScatter, MaxScatter);
+            return origin + direction * distance;
+        }
+
+        private static void SpawnResource(ref EntityCommandBuffer ecb, float2 position, float4 tint, float scale)
+        {
+            var pickup = CreatePickup(ref ecb, ViewIds.Resource, position, tint, scale);
+
+            ecb.AddComponent(pickup, new ResourceDrop { Value = PickupDefaults.Value });
+        }
+
+        private static void SpawnHeal(ref EntityCommandBuffer ecb, float2 position, float4 tint, float scale)
+        {
+            var pickup = CreatePickup(ref ecb, ViewIds.Heal, position, tint, scale);
+
+            ecb.AddComponent(pickup, new HealDrop { Amount = PickupDefaults.HealAmount });
+        }
+
+        private static Entity CreatePickup(
+            ref EntityCommandBuffer ecb,
+            int viewId,
+            float2 position,
+            float4 tint,
+            float scale)
         {
             var pickup = ecb.CreateEntity();
 
             ecb.AddComponent(pickup, new PickupTag());
-            ecb.AddComponent(pickup, new ResourceDrop { Value = PickupDefaults.Value });
             ecb.AddComponent(pickup, new CollisionRadius { Value = PickupDefaults.CollisionRadius });
-            ecb.AddComponent(pickup, new ViewId { Value = ViewIds.Resource });
+            ecb.AddComponent(pickup, new ViewId { Value = viewId });
             ecb.AddComponent(pickup, new ViewTint { Value = tint });
             ecb.AddComponent(pickup, new ViewScale { Value = scale });
             ecb.AddComponent(pickup, LocalTransform.FromPosition(new float3(position, 0f)));
+
+            return pickup;
         }
     }
 }

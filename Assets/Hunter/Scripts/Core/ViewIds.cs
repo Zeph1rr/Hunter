@@ -14,5 +14,6 @@ namespace Hunter.Core
         public const int Resource = 5;
         public const int Sprinter = 6;
         public const int Boss = 7;
+        public const int Heal = 8;
     }
 }

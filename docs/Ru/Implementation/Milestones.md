@@ -1,7 +1,7 @@
 # Журнал этапов
 
-Версия: v0.8  
-Обновлено: 15.11.2026
+Версия: v0.9  
+Обновлено: 16.11.2026
 
 Здесь фиксируется, что именно было реализовано на каждом этапе, какие файлы затронуты и чем подтверждена работоспособность. Планы следующих этапов — в `docs/Ru/plans/mvp.md`.
 
@@ -618,6 +618,34 @@ Build Finished, Result: Success.
 - Сетевые запросы к `generators.ai.unity.com` остаются: пакет продолжает обращаться к сервису и каждый раз получает отказ.
 - Если другой пакет позже подменит `Debug.unityLogger.logHandler`, фильтр перестанет действовать до следующей перезагрузки домена.
 - Строки `[Licensing::Client] Error: Code 404 ...` в `Logs/Editor.log` фильтр не перехватывает: их пишет нативный код лицензирования мимо `Debug.Log`, в консоль редактора они не попадают.
+
+---
+
+## M6.4. Лечебный предмет из врагов
+
+**Статус:** завершён.
+
+### Что сделано
+
+- В `PickupDefaults` добавлены `HealChance` (0.05), `HealAmount` (15), `HealViewScale` (0.45) и `HealTint`.
+- Новый компонент `HealDrop` (`float Amount`) в `Components/PickupComponents.cs`.
+- В `DropOnDeath` добавлены `HealTint` и `HealScale`: цвет и масштаб задаёт managed-слой в `EnemyFactory`, потому что Burst-система не может читать `static readonly Color`.
+- `DeathSystem` бросает шанс на каждого убитого врага и при удаче создаёт рядом с ресурсами дополнительный предмет с `HealDrop` и `ViewId = ViewIds.Heal`; разлёт, как и у ресурсов, случайный в диапазоне `0.15…0.45`.
+- `PickupSystem` обрабатывает два вида предметов: ресурсы уходят в `ResourceWallet`, лечебные увеличивают `Health.Current` с ограничением по `Health.Max`.
+- `ViewIds.Heal = 8`; в `ViewPrefabRegistry` добавлена девятая запись — тот же placeholder-prefab `TrainingDummy`, отличие задаётся красным `ViewTint` и увеличенным `ViewScale`.
+
+### Проверка
+
+- Компиляция: `Tundra build success`, ошибок нет.
+- EditMode: 42/42.
+- PlayMode: 19/19 — добавлены `HealPickup_RestoresPlayerHealth` и `HealPickup_DoesNotExceedMaxHealth`; `DeadEnemy_DropsResource` теперь считает `ResourceDrop` и `HealDrop` по отдельности, чтобы случайный шанс не делал проверку нестабильной.
+- Связка представления проверена в редакторе: `ViewIds.Heal` находит prefab в реестре (`heal=True prefab=TrainingDummy`).
+
+### Ограничения M6.4
+
+- Шанс задан константой `PickupDefaults.HealChance`, а не полем `EnemyDefinition`: у всех врагов, включая босса, он одинаков.
+- Лечебный предмет использует общий placeholder-prefab: отличаются только цвет и масштаб, отдельного спрайта (крест или аптечка) нет.
+- Восстановление здоровья видно только по полосе и тексту HUD: всплывающих чисел и звука нет.
 
 ---
 
