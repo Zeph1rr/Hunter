@@ -91,6 +91,7 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 - сущность-синглтон с буфером `MeleeAttackEffects` для показа коллайдеров ближних ударов;
 - сущность-синглтон `ResourceWallet` для собранных ресурсов;
 - сущность `HuntState` + `HuntWaveState` + буфер `SpawnQueue`;
+- в редакторе и development-сборках — компонент `DebugStartWave` на сущности охоты: номер волны берётся из аргумента `-hunter-start-wave N`, а на стартовом экране его можно менять кнопками `−`/`+`;
 - сущность игрока со всеми боевыми компонентами;
 - передача `EnemyCatalog` в `EnemySpawnSystem`: волновых врагов создаёт он, а не bootstrap.
 
@@ -211,9 +212,11 @@ Assets/Hunter/
       ViewIds.cs
     Gameplay/
       Bootstrap/GameplayBootstrap.cs
+      Bootstrap/DebugStartWaveArgument.cs
       Components/
         ArenaComponents.cs
         CombatComponents.cs
+        DebugComponents.cs
         EnemyComponents.cs
         HealthComponents.cs
         HuntComponents.cs
@@ -253,6 +256,9 @@ Assets/Hunter/
       Views/MeleeAttackVisualSystem.cs
       Views/ViewPrefabRegistry.cs
       Views/ViewSyncSystem.cs
+    Editor/
+      BuildCommands.cs
+      EditorLogFilter.cs
 ```
 
 Подробности по ECS — [[ECS]], по визуализации — [[Presentation]].

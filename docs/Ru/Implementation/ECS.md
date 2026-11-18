@@ -101,6 +101,7 @@
 | `UpgradeChoices` | `UpgradeId Id` | `Components/HuntComponents.cs` | Буфер из трёх вариантов улучшения для текущего экрана выбора |
 | `WaveEnemyTag` | — | `Components/HuntComponents.cs` | Враг создан волной и входит в её подсчёт |
 | `HuntCombatTag` | — | `Components/HuntComponents.cs` | Разрешение боя: есть только в фазе `WaveActive` |
+| `DebugStartWave` | `int Wave` | `Components/DebugComponents.cs` | Отладочный старт с выбранной волны; добавляется только в редакторе и development-сборке |
 
 `HuntState`, `HuntWaveState`, буферы `SpawnQueue` и `UpgradeChoices` живут на одной синглтон-сущности, созданной `GameplayBootstrap`. `HuntPhase` (`Core/HuntEnums.cs`) содержит `Preparing`, `UpgradeSelection`, `WaveActive`, `WaveCleared`, `Victory`, `Defeat`, `Exited`, `BetweenWaves`.
 
@@ -122,7 +123,7 @@
 
 | № | Система | Тип | Порядок | Ответственность |
 |---|---|---|---|---|
-| 1 | `HuntStateSystem` | Burst | перед `WaveSpawnSystem` | Фазы охоты, старт, решение между волнами, применение улучшения, поражение, победа, рестарт, выдача `HuntCombatTag` |
+| 1 | `HuntStateSystem` | Burst | перед `WaveSpawnSystem` | Фазы охоты, старт (включая отладочный с выбранной волны), решение между волнами, применение улучшения, поражение, победа, рестарт, выдача `HuntCombatTag` |
 | 2 | `UpgradeGenerationSystem` | Burst | после `HuntStateSystem`, перед `WaveSpawnSystem` | Заполнение `UpgradeChoices` тремя вариантами для будущей волны |
 | 3 | `WaveSpawnSystem` | Burst | после `HuntStateSystem` | Генерация состава волны в `SpawnQueue` |
 | 4 | `EnemySpawnSystem` | managed | после `WaveSpawnSystem` | Создание врагов группами с интервалом |
@@ -171,6 +172,15 @@ Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
 - Стартовый экран показывает фазу `Preparing`, итоговый — `Victory`, `Defeat` и `Exited`.
 - Выход по Esc работает в `UpgradeSelection`, `WaveCleared` и `BetweenWaves`: побег во время волны — после MVP.
 - Рестарт удаляет волновых врагов, снаряды и дроп, сбрасывает улучшения по `PlayerBaseStats`, лечит игрока, переносит его в центр, обнуляет кошелёк и открывает выбор улучшения для первой волны.
+
+### 2.1.1 Отладочный старт
+
+**Только редактор и development-сборки.**
+- `DebugStartWave` добавляет `GameplayBootstrap` только при `Application.isEditor || Debug.isDebugBuild`; номер волны берёт `DebugStartWaveArgument` из аргумента `-hunter-start-wave N` (0 при отсутствии или ошибке разбора).
+- На стартовом экране значение меняют кнопки `−`/`+` из `HuntScreenSystem`; они пишут компонент напрямую, симуляция его не перезаписывает.
+- При `StartRequested` `HuntStateSystem` сначала вызывает `TryBeginDebugWave`: если компонент есть и `Wave > 1`, система выдаёт улучшения за волны `1…Wave-1` (`ApplyDebugUpgrades` — по одному случайному варианту из `UpgradeGenerator.Generate(wave, UpgradeSeed)`) и сразу вызывает `BeginWave`. Иначе открывается обычный `UpgradeSelection` для первой волны.
+- Улучшения применяются тем же `ApplyUpgradeId`, что и выбор карточки, поэтому отладочная прокачка эквивалентна обычной.
+- `Restart` вызывает `TryBeginDebugWave` повторно: после рестарта с итогового экрана охота снова начинается с выбранной волны.
 
 ### 2.2 Генерация волны
 
@@ -421,5 +431,6 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
 - Дроп не имеет анимации и задержки появления.
 - Коллайдер удара показывается только у обычной Splash-атаки игрока, ближнего боя врагов и босса; у способности, снарядов и рывка спринтера своего круга нет.
 - Показ коллайдеров не настраивается в инспекторе: длительность и лимит очереди заданы константами `MeleeEffectDefaults`.
+- Отладочный старт существует только в редакторе и development-сборке: в релизе компонента `DebugStartWave` нет, а выданные за пропущенные волны улучшения не балансировались отдельно.
 
 MVP (M0–M6) завершён. Дальнейшие планы — в `docs/Ru/plans/mvp.md`.

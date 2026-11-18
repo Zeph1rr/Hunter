@@ -178,6 +178,8 @@ HUD (Canvas, CanvasScaler, GraphicRaycaster, HudController)
   - 1, когда способность готова.
 - `BossHealthBar` — полоса здоровья босса внизу по центру и число `текущее/максимум` поверх неё. Видна только когда `HuntState.Phase = WaveActive` и на арене есть живой босс без `DeadTag`; в остальных фазах объект выключен. Значение берётся из `Health` босса, поэтому полоса сразу отражает урон.
 
+Заливка полосы босса создаётся в рантайме, поэтому `CreateBossBar` обязан сохранить её в поле `_bossFill` сразу после `AddComponent<Image>`: без этой ссылки `UpdateBossBar` выходит по проверке `_bossFill == null` и полоса не появляется никогда, даже при живом боссе.
+
 Цвета: здоровье — красный `0.84, 0.22, 0.20`, способность — синий `0.36, 0.56, 0.95`. Фоны полос тёмные полупрозрачные.
 
 Номер волны и ресурсы в HUD показывает не `HudController`, а текстовая строка `Status` на канвасе `HuntScreenSystem` (раздел 5.3): так все подписи живут на одном канвасе и не требуют ручной сборки сцены.
@@ -202,6 +204,8 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
     Subtitle "Отбей 5 волн и выживи"
     Resources (пусто)
     Button "Начать охоту"
+    DebugWaveRow (только редактор и development-сборка)
+      DebugWaveMinus "−", DebugWaveLabel, DebugWavePlus "+"
   ResultPanel (Image, тёмный оверлей)
     Title "ПОБЕДА" / "ПОРАЖЕНИЕ" / "ОХОТА ЗАВЕРШЕНА"
     Subtitle "Пройдено волн: N из M"
@@ -248,6 +252,17 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 - Строка видна в `UpgradeSelection`, `BetweenWaves`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
 - Ресурсы читаются из синглтона `ResourceWallet`, текст обновляется только при изменении значения.
 - Номер волны берётся из `PendingWaveNumber` на экране выбора и из `WaveNumber` в бою. Поведение совпадает с `HuntLogSystem`.
+
+### 5.4 Отладочный старт с выбранной волны
+
+Строка есть только там, где выполняется `Application.isEditor || Debug.isDebugBuild`: в релизной сборке `BuildDebugWaveRow` не вызывается, а `GameplayBootstrap` не добавляет компонент `DebugStartWave`.
+
+- `DebugWaveRow` занимает полосу `0.22…0.78` по ширине и `0.03…0.12` по высоте панели: снизу от кнопки «Начать охоту», поэтому клики по ним не пересекаются.
+- Подпись: `Отладочный старт: волна N из M · улучшений: K`, где `K = N − 1`. Первая волна означает обычный старт с выбором улучшения.
+- Кнопки `−` и `+` меняют `DebugStartWave.Wave` в диапазоне `1…TotalWaves` через `ChangeDebugWave` и пишут в лог `[HuntUI] отладочный старт: волна N`.
+- Клик по строке обрабатывается той же геометрией, что и остальные кнопки (`IsPointerOver` + `Mouse.current.leftButton.wasPressedThisFrame`) и с той же паузой `ConfirmGuardSeconds` после показа экрана.
+- Значение на старте берётся из компонента охоты: `HuntStateSystem.TryBeginDebugWave` читает `DebugStartWave.Wave`, выдаёт улучшения за пропущенные волны и сразу открывает бой. Значение переживает рестарт с итогового экрана.
+- При первом показе строки в лог один раз пишется `[HuntUI] отладочный старт: волна N из M, улучшений K, компонент=True` — по этой записи отладочный старт проверяется в development-сборке.
 
 ---
 

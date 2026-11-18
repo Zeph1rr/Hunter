@@ -110,6 +110,16 @@ namespace Hunter.Gameplay.Bootstrap
                 UpgradeChoiceRequested = false
             });
             entityManager.SetComponentData(hunt, new HuntWaveState());
+
+            // Отладочный старт: в редакторе и development-сборке волну можно задать
+            // аргументом -hunter-start-wave N или переключателем на стартовом экране.
+            if (Application.isEditor || Debug.isDebugBuild)
+            {
+                entityManager.AddComponentData(hunt, new DebugStartWave
+                {
+                    Wave = DebugStartWaveArgument.Read(_totalWaves)
+                });
+            }
         }
 
         private void CreatePlayer(EntityManager entityManager)

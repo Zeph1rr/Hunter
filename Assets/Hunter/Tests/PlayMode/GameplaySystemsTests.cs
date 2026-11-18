@@ -23,6 +23,7 @@ namespace Hunter.Tests.PlayMode
         private const float PickupPositionX = 0.2f;
         private const int PickupValue = 5;
         private const float HealPickupDamage = 40f;
+        private const int DebugWave = 5;
         private const int FramesForCombat = 3;
 
         private HunterTestWorld _scenario;
@@ -271,6 +272,28 @@ namespace Hunter.Tests.PlayMode
         }
 
         [Test]
+        public void DebugStart_BeginsChosenWaveWithUpgrades()
+        {
+            _scenario.EntityManager.AddComponentData(
+                _scenario.HuntEntity,
+                new DebugStartWave { Wave = DebugWave });
+            var before = GetPlayerStats();
+            _scenario.SetStartRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.WaveActive));
+            Assert.That(hunt.WaveNumber, Is.EqualTo(DebugWave));
+
+            var after = GetPlayerStats();
+            Assert.That(
+                HasUpgradeImpact(before, after),
+                Is.True,
+                "Отладочный старт должен выдать улучшения за пройденные волны");
+        }
+
+        [Test]
         public void Restart_ResetsHunt()
         {
             _scenario.SetHuntPhase(HuntPhase.Defeat, 3);
@@ -360,6 +383,38 @@ namespace Hunter.Tests.PlayMode
             Assert.That(effect.Owner, Is.EqualTo(MeleeEffectOwner.Player));
             Assert.That(effect.Radius, Is.EqualTo(BerserkDefaults.SplashRadius).Within(Tolerance));
             Assert.That(effect.Position.x, Is.EqualTo(MeleePositionX).Within(Tolerance));
+        }
+
+        /// <summary>Снимок характеристик игрока для проверки отладочных улучшений.</summary>
+        private PlayerStats GetPlayerStats()
+        {
+            var entityManager = _scenario.EntityManager;
+            var player = _scenario.PlayerEntity;
+            var health = entityManager.GetComponentData<Health>(player);
+            var attack = entityManager.GetComponentData<AttackStats>(player);
+            var ability = entityManager.GetComponentData<Ability>(player);
+            var moveSpeed = entityManager.GetComponentData<MoveSpeed>(player);
+
+            return new PlayerStats
+            {
+                MaxHealth = health.Max,
+                Damage = attack.Damage,
+                AttackCooldown = attack.Cooldown,
+                MoveSpeed = moveSpeed.Value,
+                AbilityCooldown = ability.Cooldown,
+                SplashRadius = attack.Radius
+            };
+        }
+
+        /// <summary>Хотя бы одна характеристика изменилась в сторону улучшения.</summary>
+        private static bool HasUpgradeImpact(in PlayerStats before, in PlayerStats after)
+        {
+            return after.MaxHealth > before.MaxHealth ||
+                   after.Damage > before.Damage ||
+                   after.AttackCooldown < before.AttackCooldown ||
+                   after.MoveSpeed > before.MoveSpeed ||
+                   after.AbilityCooldown < before.AbilityCooldown ||
+                   after.SplashRadius > before.SplashRadius;
         }
 
         /// <summary>Создаёт лечебный предмет рядом с игроком и возвращает его сущность.</summary>

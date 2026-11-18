@@ -76,6 +76,20 @@ namespace Hunter.Presentation.UI
         private const string DecisionStayMessage = "[HuntUI] решение: остаться";
         private const string DecisionExitMessage = "[HuntUI] решение: выйти";
 
+        // Отладочный старт с выбранной волны: есть только в редакторе и development-сборках.
+        private const string DebugWaveRowName = "DebugWaveRow";
+        private const string DebugWaveLabelObjectName = "DebugWaveLabel";
+        private const string DebugWaveMinusObjectName = "DebugWaveMinus";
+        private const string DebugWavePlusObjectName = "DebugWavePlus";
+        private const string DebugWaveMinusLabel = "−";
+        private const string DebugWavePlusLabel = "+";
+        private const string DebugWaveLabelFormat = "Отладочный старт: волна {0} из {1} · улучшений: {2}";
+        private const string DebugWaveMessageFormat = "[HuntUI] отладочный старт: волна {0}";
+        private const string DebugWaveAvailableFormat =
+            "[HuntUI] отладочный старт: волна {0} из {1}, улучшений {2}, компонент={3}";
+        private const float DebugWaveFontSize = 26f;
+        private const float DebugWaveButtonFontSize = 30f;
+
         private const int ScreenSortingOrder = 10;
         private const float OverlayAlpha = 0.78f;
         private const float TitleFontSize = 72f;
@@ -114,6 +128,8 @@ namespace Hunter.Presentation.UI
         private static readonly Color ExitButtonHoverColor = new Color(0.78f, 0.36f, 0.33f, 1f);
         private static readonly Color UpgradeCardColor = new Color(0.13f, 0.18f, 0.28f, 0.98f);
         private static readonly Color UpgradeCardHoverColor = new Color(0.2f, 0.28f, 0.42f, 1f);
+        private static readonly Color DebugWaveButtonColor = new Color(0.22f, 0.28f, 0.38f, 1f);
+        private static readonly Color DebugWaveButtonHoverColor = new Color(0.32f, 0.4f, 0.52f, 1f);
 
         private GameObject _canvasObject;
         private GameObject _eventSystemObject;
@@ -135,6 +151,12 @@ namespace Hunter.Presentation.UI
         private RectTransform _resultButtonRect;
         private RectTransform _stayButtonRect;
         private RectTransform _exitButtonRect;
+        private Text _debugWaveText;
+        private Image _debugWaveMinusImage;
+        private Image _debugWavePlusImage;
+        private RectTransform _debugWaveMinusRect;
+        private RectTransform _debugWavePlusRect;
+        private bool _debugWaveLogged;
         private readonly Image[] _upgradeCardImages = new Image[UpgradeRuleDefaults.ChoiceCount];
         private readonly RectTransform[] _upgradeCardRects = new RectTransform[UpgradeRuleDefaults.ChoiceCount];
         private readonly Text[] _upgradeCardTitles = new Text[UpgradeRuleDefaults.ChoiceCount];
@@ -206,8 +228,14 @@ namespace Hunter.Presentation.UI
                 UpdateDecisionPanel(hunt);
             }
 
+            if (showStart)
+            {
+                UpdateDebugWaveLabel(hunt);
+            }
+
             UpdateStatus(hunt);
             HandleConfirmInput(showStart, showResult);
+            HandleDebugWaveInput(showStart);
             HandleUpgradeInput(showUpgrade);
             HandleDecisionInput(showDecision);
         }
@@ -485,6 +513,169 @@ namespace Hunter.Presentation.UI
             {
                 _decisionHint.text = value;
             }
+        }
+
+        /// <summary>
+        /// Собирает отладочную строку стартового экрана: номер волны и две кнопки.
+        /// Вызывается только в редакторе и development-сборках.
+        /// </summary>
+        private void BuildDebugWaveRow(Font font, RectTransform panel)
+        {
+            var rowRect = CreateRect(DebugWaveRowName, panel);
+            rowRect.anchorMin = new Vector2(0.22f, 0.03f);
+            rowRect.anchorMax = new Vector2(0.78f, 0.12f);
+            rowRect.offsetMin = Vector2.zero;
+            rowRect.offsetMax = Vector2.zero;
+
+            _debugWaveText = CreateText(
+                DebugWaveLabelObjectName,
+                rowRect,
+                font,
+                string.Empty,
+                DebugWaveFontSize,
+                new Vector2(0.18f, 0f),
+                new Vector2(0.82f, 1f));
+
+            _debugWaveMinusImage = CreateDebugWaveButton(
+                font,
+                rowRect,
+                DebugWaveMinusObjectName,
+                DebugWaveMinusLabel,
+                new Vector2(0f, 0f),
+                new Vector2(0.15f, 1f),
+                out _debugWaveMinusRect);
+
+            _debugWavePlusImage = CreateDebugWaveButton(
+                font,
+                rowRect,
+                DebugWavePlusObjectName,
+                DebugWavePlusLabel,
+                new Vector2(0.85f, 0f),
+                new Vector2(1f, 1f),
+                out _debugWavePlusRect);
+        }
+
+        /// <summary>Кнопка отладочного переключателя волны.</summary>
+        private static Image CreateDebugWaveButton(
+            Font font,
+            RectTransform parent,
+            string name,
+            string label,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            out RectTransform rect)
+        {
+            rect = CreateRect(name, parent);
+            rect.anchorMin = anchorMin;
+            rect.anchorMax = anchorMax;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = DebugWaveButtonColor;
+
+            CreateText("Label", rect, font, label, DebugWaveButtonFontSize, Vector2.zero, Vector2.one);
+            return image;
+        }
+
+        /// <summary>
+        /// Строка «Отладочный старт: волна N из M · улучшений: K».
+        /// Первая волна означает обычный старт с выбором улучшения.
+        /// </summary>
+        private void UpdateDebugWaveLabel(HuntState hunt)
+        {
+            if (_debugWaveText == null || _huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var hasDebugWave = EntityManager.HasComponent<DebugStartWave>(huntEntity);
+            var wave = hasDebugWave
+                ? EntityManager.GetComponentData<DebugStartWave>(huntEntity).Wave
+                : HuntDefaults.FirstWaveNumber;
+            wave = Mathf.Clamp(wave, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
+
+            var value = string.Format(DebugWaveLabelFormat, wave, hunt.TotalWaves, wave - HuntDefaults.FirstWaveNumber);
+            if (_debugWaveText.text != value)
+            {
+                _debugWaveText.text = value;
+            }
+
+            // Состояние пишется один раз: по этой строке отладочный старт проверяется в development-сборке.
+            if (!_debugWaveLogged)
+            {
+                _debugWaveLogged = true;
+                Debug.Log(string.Format(
+                    DebugWaveAvailableFormat,
+                    wave,
+                    hunt.TotalWaves,
+                    wave - HuntDefaults.FirstWaveNumber,
+                    hasDebugWave));
+            }
+        }
+
+        /// <summary>Клик по кнопкам «−» и «+» меняет волну отладочного старта.</summary>
+        private void HandleDebugWaveInput(bool showStart)
+        {
+            if (!showStart || _debugWaveMinusRect == null || _debugWavePlusRect == null)
+            {
+                return;
+            }
+
+            var overMinus = IsPointerOver(_debugWaveMinusRect);
+            var overPlus = IsPointerOver(_debugWavePlusRect);
+            UpdateButtonTint(_debugWaveMinusImage, true, overMinus, DebugWaveButtonColor, DebugWaveButtonHoverColor);
+            UpdateButtonTint(_debugWavePlusImage, true, overPlus, DebugWaveButtonColor, DebugWaveButtonHoverColor);
+
+            if (UnityEngine.Time.unscaledTime - _startShownAt < ConfirmGuardSeconds)
+            {
+                return;
+            }
+
+            if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            if (overMinus)
+            {
+                ChangeDebugWave(-1);
+            }
+            else if (overPlus)
+            {
+                ChangeDebugWave(1);
+            }
+        }
+
+        /// <summary>Записывает выбранную волну в компонент отладочного старта.</summary>
+        private void ChangeDebugWave(int delta)
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var hunt = EntityManager.GetComponentData<HuntState>(huntEntity);
+            var current = EntityManager.HasComponent<DebugStartWave>(huntEntity)
+                ? EntityManager.GetComponentData<DebugStartWave>(huntEntity).Wave
+                : HuntDefaults.FirstWaveNumber;
+
+            current = Mathf.Clamp(current, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
+            var next = Mathf.Clamp(current + delta, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
+
+            if (EntityManager.HasComponent<DebugStartWave>(huntEntity))
+            {
+                EntityManager.SetComponentData(huntEntity, new DebugStartWave { Wave = next });
+            }
+            else
+            {
+                EntityManager.AddComponentData(huntEntity, new DebugStartWave { Wave = next });
+            }
+
+            UpdateDebugWaveLabel(hunt);
+            Debug.Log(string.Format(DebugWaveMessageFormat, next));
         }
 
         /// <summary>Ставит в HuntState запрос на продолжение охоты. Применяет его HuntStateSystem.</summary>
@@ -845,6 +1036,12 @@ namespace Hunter.Presentation.UI
 
             _startPanel.GetComponentInChildren<Button>().onClick.AddListener(OnStartButtonClicked);
             BindButton(_startPanel, out _startButtonImage, out _startButtonRect);
+
+            // Отладочный переключатель волны нужен только там, где есть development-инструменты.
+            if (Application.isEditor || Debug.isDebugBuild)
+            {
+                BuildDebugWaveRow(font, (RectTransform)_startPanel.transform);
+            }
 
             _resultPanel = CreatePanel(
                 ResultPanelName,

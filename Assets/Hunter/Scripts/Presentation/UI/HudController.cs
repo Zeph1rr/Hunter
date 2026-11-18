@@ -297,6 +297,10 @@ namespace Hunter.Presentation.UI
             fill.color = BossBarFillColor;
             fill.raycastTarget = false;
 
+            // Ссылка на заливку обязательна: без неё UpdateBossBar считает полосу несобранной
+            // и никогда не показывает её.
+            _bossFill = fill;
+
             _bossText = CreateCenteredText(BossTextObjectName, barRect, BossFontSize);
             _bossBarRoot = barObject;
             barObject.SetActive(false);

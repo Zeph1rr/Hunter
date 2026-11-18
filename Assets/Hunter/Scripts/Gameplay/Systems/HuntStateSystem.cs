@@ -107,7 +107,11 @@ namespace Hunter.Gameplay.Systems
                     {
                         // Каждый запуск охоты получает новый seed выбора улучшений.
                         hunt.UpgradeSeed = RollUpgradeSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
-                        BeginUpgradeSelection(ref hunt, HuntDefaults.FirstWaveNumber);
+
+                        if (!TryBeginDebugWave(ref state, huntEntity, ref hunt, ref wave))
+                        {
+                            BeginUpgradeSelection(ref hunt, HuntDefaults.FirstWaveNumber);
+                        }
                     }
 
                     break;
@@ -244,6 +248,64 @@ namespace Hunter.Gameplay.Systems
             hunt.ContinueRequested = false;
         }
 
+        /// <summary>
+        /// Запускает охоту сразу с волны отладочного старта и выдаёт улучшения за пройденные волны.
+        /// Возвращает false, если отладочный старт выключен и нужен обычный выбор улучшения.
+        /// </summary>
+        private bool TryBeginDebugWave(
+            ref SystemState state,
+            Entity huntEntity,
+            ref HuntState hunt,
+            ref HuntWaveState wave)
+        {
+            if (!SystemAPI.HasComponent<DebugStartWave>(huntEntity))
+            {
+                return false;
+            }
+
+            var startWave = SystemAPI.GetComponent<DebugStartWave>(huntEntity).Wave;
+            if (startWave <= HuntDefaults.FirstWaveNumber)
+            {
+                return false;
+            }
+
+            startWave = math.min(startWave, hunt.TotalWaves);
+
+            ApplyDebugUpgrades(ref state, startWave, hunt.UpgradeSeed);
+            BeginWave(ref hunt, ref wave, startWave);
+            return true;
+        }
+
+        /// <summary>
+        /// Выдаёт по одному случайному улучшению за каждую волну до отладочной:
+        /// старт с пятой волны даёт четыре улучшения. Наборы берутся из того же генератора,
+        /// что и карточки между волнами, поэтому прокачка сопоставима с обычной игрой.
+        /// </summary>
+        private void ApplyDebugUpgrades(ref SystemState state, int startWave, uint seed)
+        {
+            if (_anyPlayerQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var player = _anyPlayerQuery.GetSingletonEntity();
+            var choices = new NativeList<UpgradeId>(Allocator.Temp);
+            var random = new Random(seed == 0u ? UpgradeRuleDefaults.FallbackSeed : seed);
+
+            for (var waveNumber = HuntDefaults.FirstWaveNumber; waveNumber < startWave; waveNumber++)
+            {
+                UpgradeGenerator.Generate(waveNumber, seed, choices);
+                if (choices.Length == 0)
+                {
+                    continue;
+                }
+
+                ApplyUpgradeId(ref state, player, choices[random.NextInt(choices.Length)]);
+            }
+
+            choices.Dispose();
+        }
+
         private static void SetPhase(ref HuntState hunt, HuntPhase phase)
         {
             hunt.Phase = phase;
@@ -315,7 +377,14 @@ namespace Hunter.Gameplay.Systems
             }
 
             var player = _anyPlayerQuery.GetSingletonEntity();
+            ApplyUpgradeId(ref state, player, choices[selectedIndex].Id);
 
+            return true;
+        }
+
+        /// <summary>Применяет одно улучшение к характеристикам игрока.</summary>
+        private void ApplyUpgradeId(ref SystemState state, Entity player, UpgradeId id)
+        {
             var health = SystemAPI.GetComponentRW<Health>(player);
             var attack = SystemAPI.GetComponentRW<AttackStats>(player);
             var moveSpeed = SystemAPI.GetComponentRW<MoveSpeed>(player);
@@ -331,7 +400,7 @@ namespace Hunter.Gameplay.Systems
                 SplashRadius = attack.ValueRO.Radius
             };
 
-            var healed = UpgradeEffects.Apply(choices[selectedIndex].Id, ref stats);
+            var healed = UpgradeEffects.Apply(id, ref stats);
             var currentHealth = health.ValueRO.Current;
 
             health.ValueRW.Max = stats.MaxHealth;
@@ -343,8 +412,6 @@ namespace Hunter.Gameplay.Systems
 
             moveSpeed.ValueRW.Value = stats.MoveSpeed;
             ability.ValueRW.Cooldown = stats.AbilityCooldown;
-
-            return true;
         }
 
         /// <summary>
@@ -390,6 +457,7 @@ namespace Hunter.Gameplay.Systems
             hunt.ExitRequested = false;
 
             // Рестарт возвращает к первой волне, но сначала снова предлагает улучшение.
+            // Отладочный старт сохраняется и после рестарта: тестировать нужную волну можно повторно.
             hunt.WaveNumber = 0;
             hunt.PhaseTimer = 0f;
             hunt.UpgradeSeed = RollUpgradeSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
@@ -398,7 +466,10 @@ namespace Hunter.Gameplay.Systems
             wave.TotalEnemies = 0;
             wave.SpawnTimer = 0f;
 
-            BeginUpgradeSelection(ref hunt, HuntDefaults.FirstWaveNumber);
+            if (!TryBeginDebugWave(ref state, huntEntity, ref hunt, ref wave))
+            {
+                BeginUpgradeSelection(ref hunt, HuntDefaults.FirstWaveNumber);
+            }
         }
 
         /// <summary>Ставит в ECB удаление всех сущностей запроса.</summary>
