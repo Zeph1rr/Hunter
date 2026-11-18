@@ -47,8 +47,25 @@ namespace Hunter.Presentation.Views
         /// <summary>Передаёт системе реестр prefab-ов и корневой Transform созданных объектов.</summary>
         public void Initialize(ViewPrefabRegistry registry, Transform root)
         {
+            // Корень меняется при повторном входе в Gameplay: старые представления уничтожены вместе со сценой.
+            if (_root != root)
+            {
+                ReleaseAllSceneViews();
+            }
+
             _registry = registry;
             _root = root;
+        }
+
+        /// <summary>Забывает представления прошлой сцены, не трогая уже уничтоженные объекты.</summary>
+        private void ReleaseAllSceneViews()
+        {
+            _activeViews.Clear();
+
+            foreach (var pool in _pool.Values)
+            {
+                pool.Clear();
+            }
         }
 
         protected override void OnCreate()
@@ -172,8 +189,13 @@ namespace Hunter.Presentation.Views
             if (_pool.TryGetValue(viewId, out var pool) && pool.Count > 0)
             {
                 var pooledView = pool.Pop();
-                pooledView.Instance.SetActive(true);
-                return pooledView;
+
+                // Представление могло быть уничтожено вместе со сценой — такое в пул не возвращаем.
+                if (pooledView.Instance != null)
+                {
+                    pooledView.Instance.SetActive(true);
+                    return pooledView;
+                }
             }
 
             if (!_registry.TryGetPrefab(viewId, out var prefab))
@@ -206,15 +228,21 @@ namespace Hunter.Presentation.Views
             foreach (var entity in _destroyedEntities)
             {
                 var view = _activeViews[entity];
-                view.Instance.SetActive(false);
 
-                if (!_pool.TryGetValue(view.ViewId, out var pool))
+                // Сцена могла уничтожить GameObject раньше, чем сущность: такое представление не переиспользуем.
+                if (view.Instance != null)
                 {
-                    pool = new Stack<ViewInstance>();
-                    _pool.Add(view.ViewId, pool);
+                    view.Instance.SetActive(false);
+
+                    if (!_pool.TryGetValue(view.ViewId, out var pool))
+                    {
+                        pool = new Stack<ViewInstance>();
+                        _pool.Add(view.ViewId, pool);
+                    }
+
+                    pool.Push(view);
                 }
 
-                pool.Push(view);
                 _activeViews.Remove(entity);
             }
         }

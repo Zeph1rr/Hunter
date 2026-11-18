@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Hunter.Presentation.UI
@@ -24,6 +25,8 @@ namespace Hunter.Presentation.UI
         private const string EventSystemObjectName = "EventSystem";
         private const string StartPanelName = "StartPanel";
         private const string ResultPanelName = "ResultPanel";
+        private const string PrimaryButtonObjectName = "Button";
+        private const string SecondaryButtonObjectName = "SecondaryButton";
 
         private const string StartTitle = "ОХОТА";
         private const string StartHint = "Отбей 5 волн и выживи";
@@ -32,6 +35,8 @@ namespace Hunter.Presentation.UI
         private const string DefeatTitle = "ПОРАЖЕНИЕ";
         private const string ExitTitle = "ОХОТА ЗАВЕРШЕНА";
         private const string RestartButtonLabel = "Заново";
+        private const string MenuButtonLabel = "Выйти в меню";
+        private const string MainMenuMessage = "[HuntUI] кнопка: выйти в меню";
         private const string ResultResourcesFormat = "Собрано ресурсов: {0}";
         private const string ResultWavesFormat = "Пройдено волн: {0} из {1}";
         private const string MissingFontMessage = "HuntScreenSystem: не найден встроенный шрифт UI, тексты не отобразятся.";
@@ -119,6 +124,12 @@ namespace Hunter.Presentation.UI
         private const float ConfirmGuardSeconds = 0.3f;
 
         private static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
+        private static readonly Vector2 SingleButtonMin = new Vector2(0.35f, 0.18f);
+        private static readonly Vector2 SingleButtonMax = new Vector2(0.65f, 0.3f);
+        private static readonly Vector2 TwoButtonLeftMin = new Vector2(0.18f, 0.18f);
+        private static readonly Vector2 TwoButtonLeftMax = new Vector2(0.46f, 0.3f);
+        private static readonly Vector2 TwoButtonRightMin = new Vector2(0.54f, 0.18f);
+        private static readonly Vector2 TwoButtonRightMax = new Vector2(0.82f, 0.3f);
         private static readonly Color OverlayColor = new Color(0.05f, 0.07f, 0.1f, OverlayAlpha);
         private static readonly Color ButtonColor = new Color(0.36f, 0.56f, 0.95f, 1f);
         private static readonly Color ButtonHoverColor = new Color(0.47f, 0.66f, 1f, 1f);
@@ -145,10 +156,12 @@ namespace Hunter.Presentation.UI
         private Text _decisionHint;
         private Image _startButtonImage;
         private Image _resultButtonImage;
+        private Image _resultMenuButtonImage;
         private Image _stayButtonImage;
         private Image _exitButtonImage;
         private RectTransform _startButtonRect;
         private RectTransform _resultButtonRect;
+        private RectTransform _resultMenuButtonRect;
         private RectTransform _stayButtonRect;
         private RectTransform _exitButtonRect;
         private Text _debugWaveText;
@@ -174,27 +187,29 @@ namespace Hunter.Presentation.UI
         protected override void OnCreate()
         {
             _huntQuery = GetEntityQuery(ComponentType.ReadWrite<HuntState>());
-            BuildUi();
         }
 
         protected override void OnDestroy()
         {
-            if (_canvasObject != null)
-            {
-                Object.Destroy(_canvasObject);
-            }
-
-            if (_eventSystemObject != null)
-            {
-                Object.Destroy(_eventSystemObject);
-            }
+            DestroyUi();
         }
 
         protected override void OnUpdate()
         {
+            // Мир ECS переживает смену сцены, поэтому UI охоты создаётся только в Gameplay.
+            if (SceneManager.GetActiveScene().name != SceneNames.Gameplay)
+            {
+                if (_canvasObject != null)
+                {
+                    DestroyUi();
+                }
+
+                return;
+            }
+
             if (_canvasObject == null)
             {
-                return;
+                BuildUi();
             }
 
             LogDiagnosticsOnce();
@@ -241,9 +256,10 @@ namespace Hunter.Presentation.UI
         }
 
         /// <summary>
-        /// Обрабатывает экран напрямую через Input System по геометрии кнопки.
+        /// Обрабатывает экран напрямую через Input System по геометрии кнопок.
         /// uGUI-события продублированы, но клики не зависят от EventSystem:
         /// в этой сцене модуль ввода не доставляет pointer-события.
+        /// На итоговом экране две кнопки: «Заново» и «Выйти в меню».
         /// </summary>
         private void HandleConfirmInput(bool showStart, bool showResult)
         {
@@ -252,11 +268,13 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var buttonRect = showResult ? _resultButtonRect : _startButtonRect;
-            var overButton = IsPointerOver(buttonRect);
+            var overStart = showStart && IsPointerOver(_startButtonRect);
+            var overRestart = showResult && IsPointerOver(_resultButtonRect);
+            var overMenu = showResult && IsPointerOver(_resultMenuButtonRect);
 
-            UpdateButtonTint(_startButtonImage, showStart, showStart && overButton, ButtonColor, ButtonHoverColor);
-            UpdateButtonTint(_resultButtonImage, showResult, showResult && overButton, ButtonColor, ButtonHoverColor);
+            UpdateButtonTint(_startButtonImage, showStart, overStart, ButtonColor, ButtonHoverColor);
+            UpdateButtonTint(_resultButtonImage, showResult, overRestart, ButtonColor, ButtonHoverColor);
+            UpdateButtonTint(_resultMenuButtonImage, showResult, overMenu, ButtonColor, ButtonHoverColor);
 
             var shownAt = showResult ? _resultShownAt : _startShownAt;
             if (UnityEngine.Time.unscaledTime - shownAt < ConfirmGuardSeconds)
@@ -264,9 +282,16 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var clicked = overButton && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+            var clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
-            if (clicked)
+            if (clicked && overMenu)
+            {
+                LogPointerDiagnostics();
+                RequestMainMenu();
+                return;
+            }
+
+            if (clicked && (overStart || overRestart))
             {
                 LogPointerDiagnostics();
                 if (showStart)
@@ -964,6 +989,36 @@ namespace Hunter.Presentation.UI
             RequestRestart(isButton: true);
         }
 
+        /// <summary>Обработчик кнопки «Выйти в меню» на итоговом экране.</summary>
+        private void OnMenuButtonClicked()
+        {
+            RequestMainMenu();
+        }
+
+        /// <summary>
+        /// Ставит запрос возврата в главное меню. Сцену загружает HuntSceneFlow,
+        /// потому что ECS-система не должна менять сцену напрямую.
+        /// </summary>
+        private void RequestMainMenu()
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            if (state.MenuRequested)
+            {
+                return;
+            }
+
+            state.MenuRequested = true;
+            EntityManager.SetComponentData(huntEntity, state);
+            Debug.Log(MainMenuMessage);
+        }
+
         private void RequestStart(bool isButton)
         {
             SetRequest(isStart: true, isButton: isButton);
@@ -1007,9 +1062,60 @@ namespace Hunter.Presentation.UI
                 : (isButton ? RestartButtonMessage : RestartInputMessage));
         }
 
+        /// <summary>
+        /// Уничтожает созданный UI и сбрасывает ссылки.
+        /// Нужен при выходе в главное меню: ECS-мир остаётся, а канвас сцены Gameplay исчезает.
+        /// </summary>
+        private void DestroyUi()
+        {
+            if (_canvasObject != null)
+            {
+                Object.Destroy(_canvasObject);
+            }
+
+            if (_eventSystemObject != null)
+            {
+                Object.Destroy(_eventSystemObject);
+            }
+
+            _canvasObject = null;
+            _eventSystemObject = null;
+            _startPanel = null;
+            _resultPanel = null;
+            _upgradePanel = null;
+            _decisionPanel = null;
+            _resultTitle = null;
+            _resultSubtitle = null;
+            _resultResources = null;
+            _upgradeHint = null;
+            _statusText = null;
+            _decisionHint = null;
+            _startButtonImage = null;
+            _resultButtonImage = null;
+            _resultMenuButtonImage = null;
+            _stayButtonImage = null;
+            _exitButtonImage = null;
+            _startButtonRect = null;
+            _resultButtonRect = null;
+            _resultMenuButtonRect = null;
+            _stayButtonRect = null;
+            _exitButtonRect = null;
+            _debugWaveText = null;
+            _debugWaveMinusImage = null;
+            _debugWavePlusImage = null;
+            _debugWaveMinusRect = null;
+            _debugWavePlusRect = null;
+        }
+
         private void BuildUi()
         {
             var font = LoadFont();
+
+            // Новая сцена — новая диагностика: прошлые флаги относятся к уничтоженному UI.
+            _diagnosticsLogged = false;
+            _debugWaveLogged = false;
+            _upgradePopulated = false;
+            _populatedWave = int.MinValue;
 
             _canvasObject = new GameObject(CanvasObjectName, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = _canvasObject.GetComponent<Canvas>();
@@ -1029,13 +1135,15 @@ namespace Hunter.Presentation.UI
                 StartTitle,
                 StartHint,
                 StartButtonLabel,
+                string.Empty,
+                out _,
                 out _,
                 out _,
                 out _,
                 out _);
 
             _startPanel.GetComponentInChildren<Button>().onClick.AddListener(OnStartButtonClicked);
-            BindButton(_startPanel, out _startButtonImage, out _startButtonRect);
+            BindButton(_startPanel, PrimaryButtonObjectName, out _startButtonImage, out _startButtonRect);
 
             // Отладочный переключатель волны нужен только там, где есть development-инструменты.
             if (Application.isEditor || Debug.isDebugBuild)
@@ -1049,13 +1157,17 @@ namespace Hunter.Presentation.UI
                 string.Empty,
                 string.Empty,
                 RestartButtonLabel,
+                MenuButtonLabel,
                 out _resultTitle,
                 out _resultSubtitle,
                 out _resultResources,
+                out _,
                 out _);
 
-            _resultPanel.GetComponentInChildren<Button>().onClick.AddListener(OnRestartButtonClicked);
-            BindButton(_resultPanel, out _resultButtonImage, out _resultButtonRect);
+            BindButton(_resultPanel, PrimaryButtonObjectName, out _resultButtonImage, out _resultButtonRect);
+            BindButton(_resultPanel, SecondaryButtonObjectName, out _resultMenuButtonImage, out _resultMenuButtonRect);
+            _resultButtonRect.GetComponent<Button>().onClick.AddListener(OnRestartButtonClicked);
+            _resultMenuButtonRect.GetComponent<Button>().onClick.AddListener(OnMenuButtonClicked);
 
             _upgradePanel = BuildUpgradePanel(font);
             _upgradePanel.SetActive(false);
@@ -1246,9 +1358,10 @@ namespace Hunter.Presentation.UI
         }
 
         /// <summary>Кеширует картинку и прямоугольник кнопки панели для подсветки и попадания клика.</summary>
-        private static void BindButton(GameObject panel, out Image image, out RectTransform rect)
+        private static void BindButton(GameObject panel, string buttonObjectName, out Image image, out RectTransform rect)
         {
-            var button = panel != null ? panel.GetComponentInChildren<Button>() : null;
+            var buttonTransform = panel != null ? panel.transform.Find(buttonObjectName) : null;
+            var button = buttonTransform != null ? buttonTransform.GetComponent<Button>() : null;
             rect = button != null ? button.transform as RectTransform : null;
             image = button != null ? button.targetGraphic as Image : null;
 
@@ -1258,17 +1371,22 @@ namespace Hunter.Presentation.UI
             }
         }
 
-        /// <summary>Собирает полноэкранную панель: заголовок, подпись, строка ресурсов и кнопка.</summary>
+        /// <summary>
+        /// Собирает полноэкранную панель: заголовок, подпись, строка ресурсов и одна или две кнопки.
+        /// Вторая кнопка нужна итоговому экрану: «Заново» и «Выйти в меню».
+        /// </summary>
         private GameObject CreatePanel(
             string name,
             Font font,
             string title,
             string subtitle,
             string buttonLabel,
+            string secondaryButtonLabel,
             out Text titleText,
             out Text subtitleText,
             out Text resourcesText,
-            out Text buttonText)
+            out Text buttonText,
+            out Text secondaryButtonText)
         {
             var panelRect = CreateRect(name, _canvasObject.transform);
             Stretch(panelRect);
@@ -1280,9 +1398,42 @@ namespace Hunter.Presentation.UI
             subtitleText = CreateText("Subtitle", panelRect, font, subtitle, SubtitleFontSize, new Vector2(0.1f, 0.5f), new Vector2(0.9f, 0.62f));
             resourcesText = CreateText("Resources", panelRect, font, string.Empty, ResourcesFontSize, new Vector2(0.1f, 0.4f), new Vector2(0.9f, 0.5f));
 
-            var buttonRect = CreateRect("Button", panelRect);
-            buttonRect.anchorMin = new Vector2(0.35f, 0.18f);
-            buttonRect.anchorMax = new Vector2(0.65f, 0.3f);
+            var hasSecondary = !string.IsNullOrEmpty(secondaryButtonLabel);
+            buttonText = CreatePanelButton(
+                font,
+                panelRect,
+                PrimaryButtonObjectName,
+                buttonLabel,
+                hasSecondary ? TwoButtonLeftMin : SingleButtonMin,
+                hasSecondary ? TwoButtonLeftMax : SingleButtonMax);
+
+            secondaryButtonText = null;
+            if (hasSecondary)
+            {
+                secondaryButtonText = CreatePanelButton(
+                    font,
+                    panelRect,
+                    SecondaryButtonObjectName,
+                    secondaryButtonLabel,
+                    TwoButtonRightMin,
+                    TwoButtonRightMax);
+            }
+
+            return panelRect.gameObject;
+        }
+
+        /// <summary>Создаёт кнопку панели с подписью и возвращает её текст.</summary>
+        private static Text CreatePanelButton(
+            Font font,
+            RectTransform panelRect,
+            string name,
+            string label,
+            Vector2 anchorMin,
+            Vector2 anchorMax)
+        {
+            var buttonRect = CreateRect(name, panelRect);
+            buttonRect.anchorMin = anchorMin;
+            buttonRect.anchorMax = anchorMax;
             buttonRect.offsetMin = Vector2.zero;
             buttonRect.offsetMax = Vector2.zero;
 
@@ -1292,9 +1443,7 @@ namespace Hunter.Presentation.UI
             var button = buttonRect.gameObject.AddComponent<Button>();
             button.targetGraphic = buttonImage;
 
-            buttonText = CreateText("Label", buttonRect, font, buttonLabel, ButtonFontSize, Vector2.zero, Vector2.one);
-
-            return panelRect.gameObject;
+            return CreateText("Label", buttonRect, font, label, ButtonFontSize, Vector2.zero, Vector2.one);
         }
 
         private static Text CreateText(

@@ -95,7 +95,7 @@
 
 | Компонент | Поля | Файл | Назначение |
 |---|---|---|---|
-| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
+| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested`, `bool MenuRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
 | `HuntWaveState` | `int AliveEnemies`, `int QueuedEnemies`, `int TotalEnemies`, `float SpawnTimer` | `Components/HuntComponents.cs` | Счётчики текущей волны |
 | `SpawnQueue` | `EnemyId Id` | `Components/HuntComponents.cs` | Буфер-очередь состава волны |
 | `UpgradeChoices` | `UpgradeId Id` | `Components/HuntComponents.cs` | Буфер из трёх вариантов улучшения для текущего экрана выбора |
@@ -113,7 +113,8 @@
 - `SelectedUpgradeIndex` — индекс выбранной карточки, `-1` — выбор не сделан;
 - `UpgradeChoiceRequested` — UI просит применить выбранное улучшение;
 - `ContinueRequested` — UI экрана решения просит продолжить охоту;
-- `ExitRequested` — выход из охоты (кнопка экрана решения или Esc).
+- `ExitRequested` — выход из охоты (кнопка экрана решения или Esc);
+- `MenuRequested` — вернуться в главное меню с итогового экрана; флаг читает `HuntSceneFlow` и загружает сцену `MainMenu`.
 
 ---
 
@@ -164,6 +165,7 @@ BetweenWaves --ExitRequested--> Exited
 WaveCleared --PhaseTimer истёк, последняя волна--> Victory
 WaveCleared --Esc--> Exited
 Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
+Victory / Defeat / Exited --MenuRequested (HuntSceneFlow)--> сцена MainMenu
 ```
 
 - Выбор улучшения показывается перед каждой волной, включая первую. Пока идёт выбор, `HuntCombatTag` снят, поэтому движение, атака, AI и снаряды не тикают — это и есть пауза симуляции.
@@ -172,6 +174,7 @@ Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
 - Стартовый экран показывает фазу `Preparing`, итоговый — `Victory`, `Defeat` и `Exited`.
 - Выход по Esc работает в `UpgradeSelection`, `WaveCleared` и `BetweenWaves`: побег во время волны — после MVP.
 - Рестарт удаляет волновых врагов, снаряды и дроп, сбрасывает улучшения по `PlayerBaseStats`, лечит игрока, переносит его в центр, обнуляет кошелёк и открывает выбор улучшения для первой волны.
+- Возврат в меню не меняет фазу: `HuntScreenSystem` ставит `MenuRequested`, `HuntSceneFlow` загружает `MainMenu`, а `MainMenuController.Awake` удаляет все сущности охоты перед следующей игрой.
 
 ### 2.1.1 Отладочный старт
 

@@ -211,6 +211,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
     Subtitle "Пройдено волн: N из M"
     Resources "Собрано ресурсов: N"
     Button "Заново"
+    SecondaryButton "Выйти в меню"
   UpgradePanel (Image, тёмный оверлей)
     UpgradeTitle "ВЫБЕРИТЕ УЛУЧШЕНИЕ"
     UpgradeHint "Волна N из M · клик по карточке или клавиши 1–3"
@@ -228,6 +229,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 - Шрифт берётся из встроенных ресурсов: `LegacyRuntime.ttf`, запасной — `Arial.ttf`.
 - Если в сцене нет `EventSystem`, система создаёт его; если у существующего `EventSystem` нет модуля ввода, добавляется `InputSystemUIInputModule`. Legacy `StandaloneInputModule` не работает, потому что проект использует только новый Input System.
 - Карточки расположены в ряд по центру: ширина 420, высота 380, зазор 40. Текст описания переносится по словам (`HorizontalWrapMode.Wrap`).
+- UI собирается лениво и только в активной сцене `Gameplay`: ECS-мир переживает смену сцены, поэтому после возврата в меню канвас `HuntScreens` уничтожается, а при повторном входе в охоту `BuildUi` создаёт его заново и сбрасывает флаги диагностики.
 
 ### 5.2 Связь с ECS
 
@@ -235,9 +237,10 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 - `UpgradeSelection` — виден экран выбора улучшения, подпись показывает будущую волну из `PendingWaveNumber`.
 - `BetweenWaves` — виден экран решения «остаться или выйти»; подпись показывает, какая волна пройдена. До выбора «остаться» карточки улучшения не генерируются.
 - `Victory`, `Defeat`, `Exited` — виден итоговый экран: результат, число пройденных волн и ресурсы из `ResourceWallet`.
+- На итоговом экране две кнопки: «Заново» (`RestartRequested`) и «Выйти в меню» (`MenuRequested`). Вторую кнопку обрабатывает `HuntSceneFlow`: он загружает сцену `MainMenu`, а `MainMenuController.Awake` очищает ECS-мир от сущностей прошлой охоты.
 - На экране поражения пройденными считаются волны до текущей; в остальных случаях `WaveNumber` уже засчитан. Значение ограничено диапазоном `0…TotalWaves`.
 - Остальные фазы — экраны скрыты.
-- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested`, `HuntState.RestartRequested`, `HuntState.ContinueRequested` или `HuntState.ExitRequested`, а переход выполняет `HuntStateSystem`.
+- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested`, `HuntState.RestartRequested`, `HuntState.ContinueRequested`, `HuntState.ExitRequested` или `HuntState.MenuRequested`, а переход выполняет `HuntStateSystem` либо `HuntSceneFlow`.
 - Клики обрабатываются **без uGUI-событий**: система проверяет `RectTransformUtility.RectangleContainsScreenPoint` для кнопки или карточки и по нажатию ЛКМ ставит request. Причина: в этой сцене `EventSystem` и `InputSystemUIInputModule` создаются, ручной рейкаст находит `Button`, но pointer-события до элемента не доходят (нет даже подсветки при наведении).
 - Подсветка кнопок и карточек тоже своя: цвет `Image` меняется при наведении.
 - Space и Enter подтверждают стартовый и итоговый экраны; карточку улучшения можно выбрать клавишами 1–3 (включая цифровой блок). На экране решения Space и Enter означают «остаться».
@@ -337,7 +340,8 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 
 - `GameplayBootstrap` — параметры арены и игрока;
 - `PresentationBootstrap` — `ViewPrefabRegistry` и `Gameplay/Views`;
-- `InputBridge` — `HunterInputActions` и `Main Camera`.
+- `InputBridge` — `HunterInputActions` и `Main Camera`;
+- `HuntSceneFlow` — загрузка `MainMenu` по флагу `HuntState.MenuRequested`.
 
 На объекте `HUD` у `HudController` назначены обе `Image`-полосы. Текст здоровья и полоса босса в сцене не хранятся: их создаёт `HudController` в `Awake`.
 
@@ -346,3 +350,28 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 ### Особенность редактора
 
 Если назначать ссылку на только что созданный ассет через `SerializedObject` сразу после `AssetDatabase.CreateAsset`/`ImportAsset`, в сцене может сохраниться `fileID: 0`. После сохранения ассета ссылку нужно назначить повторно и сохранить сцену. Проверка: в YAML сцены у поля должен быть реальный `fileID` и `guid`, а не `{fileID: 0}`.
+
+---
+
+## 10. Главное меню
+
+Сцена: `Assets/Hunter/Scenes/MainMenu.unity`  
+Префаб: `Assets/Hunter/Prefabs/UI/MainMenu.prefab`  
+Контроллер: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`
+
+Меню — отдельная сцена, которая открывается первой. Вёрстка лежит в префабе, поэтому заголовок, подписи и положение кнопок можно менять в редакторе без правки кода; `MainMenuController` только подписывается на `Button.onClick`.
+
+| Кнопка | Поведение |
+|---|---|
+| «Новая игра» | `SceneManager.LoadScene(SceneNames.Gameplay)` |
+| «Загрузить игру» | заглушка, в префабе `interactable = false` |
+| «Настройки» | заглушка, в префабе `interactable = false` |
+| «Выход» | `Application.Quit()`; в редакторе `EditorApplication.isPlaying = false` |
+
+`MainMenuController.Awake` вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей.
+
+`EventSystem` сцены использует `InputSystemUIInputModule` с действиями `UI/Point`, `UI/Click`, `UI/Navigate`, `UI/Submit`, `UI/Cancel` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики и навигация по кнопкам работают через штатные uGUI-события.
+
+Возврат в меню: на итоговом экране охоты (`Victory`, `Defeat`, `Exited`) рядом с «Заново» есть кнопка «Выйти в меню». Она ставит `HuntState.MenuRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `MainMenu`. Esc и кнопка «Выйти из охоты» по-прежнему ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно вернуться в меню.
+
+`ViewSyncSystem.Initialize` при смене корня представлений забывает объекты прошлой сцены, а освобождение уничтоженных представлений пропускает `Instance == null`: иначе повторный вход в охоту падал бы на `MissingReferenceException`.
