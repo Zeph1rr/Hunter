@@ -48,6 +48,12 @@ namespace Hunter.Gameplay.Components
 
         /// <summary>Запрос «остаться в охоте» с экрана решения между волнами.</summary>
         public bool ContinueRequested;
+
+        /// <summary>
+        /// Запрос возврата в главное меню с итогового экрана.
+        /// Сцену загружает HuntSceneFlow: ECS-система не меняет сцены.
+        /// </summary>
+        public bool MenuRequested;
     }
 
     /// <summary>Счётчики текущей волны.</summary>

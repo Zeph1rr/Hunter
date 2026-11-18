@@ -685,6 +685,39 @@ Build Finished, Result: Success.
 
 ---
 
+## M6.6. Главное меню и возврат из охоты
+
+**Статус:** завершён. Ветка `feature/main_menu`.
+
+### Что сделано
+
+- Новая сцена `Assets/Hunter/Scenes/MainMenu.unity` открывается первой, `Gameplay` — второй в `ProjectSettings/EditorBuildSettings.asset`. Имена сцен вынесены в `Hunter.Core.SceneNames`.
+- Меню собрано в префабе `Assets/Hunter/Prefabs/UI/MainMenu.prefab` (Canvas 1920×1080, заголовок и четыре кнопки), чтобы вёрстку можно было менять в редакторе без правки кода. `MainMenuController` только подписывается на кнопки через `[SerializeField]`.
+- «Новая игра» загружает `Gameplay`; «Загрузить игру» и «Настройки» — заглушки с `interactable = false`; «Выход» вызывает `Application.Quit`, а в редакторе `EditorApplication.isPlaying = false`.
+- `EventSystem` сцены меню использует `InputSystemUIInputModule` с действиями `UI` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики по кнопкам идут штатными uGUI-событиями.
+- На итоговом экране охоты рядом с «Заново» добавлена кнопка «Выйти в меню». Она ставит `HuntState.MenuRequested`, а `HuntSceneFlow` на объекте `Gameplay` загружает `MainMenu`.
+- `HuntScreenSystem` создаёт UI лениво и только в активной сцене `Gameplay`: после возврата в меню канвас `HuntScreens` уничтожается, при повторном входе собирается заново.
+- `MainMenuController.Awake` очищает ECS-мир (`ClearHuntWorld`), чтобы `GameplayBootstrap` при следующем входе не создал второй комплект сущностей.
+- `ViewSyncSystem` забывает представления прошлой сцены при смене корня и пропускает уничтоженные объекты при освобождении: без этого повторный вход в охоту падал на `MissingReferenceException`.
+- Кнопки «Заново» и «Выйти в меню» обрабатываются и по геометрии (`HandleConfirmInput`), и через `Button.onClick`.
+
+### Проверка
+
+- Компиляция: `script recompile_status` → `completed, failed=false`.
+- EditMode: 49/49, PlayMode: 20/20 (счётчики не менялись).
+- Play Mode в `MainMenu`: меню отображается (скриншот), клик по «Новая игра» загружает `Gameplay`, стартовый экран охоты собирается заново.
+- Итоговый экран: при фазе `Exited` видны «Заново» и «Выйти в меню»; нажатие на вторую кнопку возвращает в `MainMenu`, в мире остаётся `0` сущностей `HuntState`, канваса `HuntScreens` в меню нет.
+- Повторный вход в `Gameplay` после возврата работает без исключений; отладочная строка старта снова показывает волну 1 из 5.
+- «Выход» в редакторе останавливает Play Mode (`Application.isPlaying` → `false`).
+
+### Ограничения M6.6
+
+- «Загрузить игру» и «Настройки» — только заглушки.
+- Автоматической симуляции кликов мышью нет: кнопки проверены вызовом `Button.onClick` в Play Mode и скриншотами, реальные клики в игровое окно не подавались.
+- Сборка не проверялась: по условию задачи билд в этой ветке не собирается.
+
+---
+
 ## Как проводится автоматическая проверка
 
 ### Постоянные тесты

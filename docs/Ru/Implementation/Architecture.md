@@ -125,7 +125,21 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 
 ---
 
-## 4. Структура сцены
+## 4. Структура сцен
+
+### 4.1 Главное меню
+
+Сцена: `Assets/Hunter/Scenes/MainMenu.unity`
+
+| Объект | Компоненты | Назначение |
+|---|---|---|
+| `Main Camera` | `Camera`, `AudioListener` | Ортографическая камера, фон меню |
+| `MainMenu` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `MainMenuController` | Префаб `Prefabs/UI/MainMenu.prefab`: заголовок и четыре кнопки |
+| `EventSystem` | `EventSystem`, `InputSystemUIInputModule` | Клики и навигация uGUI; действия берутся из `Assets/Settings/InputSystem_Actions.inputactions` |
+
+Кнопки меню: «Новая игра» загружает `Gameplay`, «Выход» закрывает игру (в редакторе останавливает Play Mode). «Загрузить игру» и «Настройки» — заглушки с `interactable = false`. Вёрстка меню хранится в префабе, `MainMenuController` только подписывается на кнопки.
+
+### 4.2 Охота
 
 Сцена: `Assets/Hunter/Scenes/Gameplay.unity`
 
@@ -133,13 +147,13 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 |---|---|---|
 | `Main Camera` | `Camera` | Ортографическая камера, size 7, фон тёмно-зелёный |
 | `Ground` | `SpriteRenderer` (Tiled) | Земля 24×14 |
-| `Gameplay` | `GameplayBootstrap`, `PresentationBootstrap`, `InputBridge` | Точка сборки мира и presentation |
+| `Gameplay` | `GameplayBootstrap`, `PresentationBootstrap`, `InputBridge`, `HuntSceneFlow` | Точка сборки мира, presentation и загрузки главного меню |
 | `Gameplay/Views` | `Transform` | Корень создаваемых view-объектов |
 | `HUD` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `HudController` | Полосы здоровья и способности, текст здоровья `current/max`, полоса босса (создаётся в рантайме) |
 
 `HUD` — Screen Space Overlay, масштабируется от 1920×1080.
 
-Сцена добавлена в `ProjectSettings/EditorBuildSettings.asset` как единственная build-сцена.
+Сцены зарегистрированы в `ProjectSettings/EditorBuildSettings.asset`: `MainMenu` открывается первой, `Gameplay` — второй.
 
 ---
 
@@ -150,6 +164,7 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 - Игровое состояние меняется только в ECS-системах.
 - Presentation-слой читает ECS, но не изменяет компоненты.
 - UI не вызывает игровые методы напрямую.
+- Смену сцены выполняет MonoBehaviour (`HuntSceneFlow`, `MainMenuController`), а не ECS-система.
 
 ### 5.2 Структурные изменения
 
@@ -196,7 +211,10 @@ Assets/Hunter/
   Prefabs/Views/
     Player_Berserker.prefab
     TrainingDummy.prefab
+  Prefabs/UI/
+    MainMenu.prefab
   Scenes/
+    MainMenu.unity
     Gameplay.unity
   Scripts/
     Core/
@@ -208,6 +226,7 @@ Assets/Hunter/
       EnemyCatalog.cs
       HuntEnums.cs
       HuntConstants.cs
+      SceneNames.cs
       WaveGenerator.cs
       ViewIds.cs
     Gameplay/
@@ -251,6 +270,8 @@ Assets/Hunter/
       Diagnostics/RangeIndicatorOverlay.cs
       Diagnostics/WalletLogSystem.cs
       Input/InputBridge.cs
+      Menu/HuntSceneFlow.cs
+      Menu/MainMenuController.cs
       UI/HudController.cs
       UI/HuntScreenSystem.cs
       Views/MeleeAttackVisualSystem.cs
