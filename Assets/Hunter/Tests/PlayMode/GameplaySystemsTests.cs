@@ -272,25 +272,61 @@ namespace Hunter.Tests.PlayMode
         }
 
         [Test]
-        public void DebugStart_BeginsChosenWaveWithUpgrades()
+        public void DebugStart_OpensUpgradeScreenForEachSkippedWave()
+        {
+            _scenario.EntityManager.AddComponentData(
+                _scenario.HuntEntity,
+                new DebugStartWave { Wave = DebugWave });
+            _scenario.SetStartRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.UpgradeSelection));
+            Assert.That(hunt.PendingWaveNumber, Is.EqualTo(DebugWave));
+            Assert.That(hunt.UpgradeScreensLeft, Is.EqualTo(DebugWave - HuntDefaults.FirstWaveNumber));
+            Assert.That(hunt.UpgradeScreenWave, Is.EqualTo(HuntDefaults.FirstWaveNumber));
+
+            var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
+            Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
+        }
+
+        [Test]
+        public void DebugStart_ChainedChoices_StartChosenWave()
         {
             _scenario.EntityManager.AddComponentData(
                 _scenario.HuntEntity,
                 new DebugStartWave { Wave = DebugWave });
             var before = GetPlayerStats();
             _scenario.SetStartRequested(true);
+            _scenario.Step();
 
+            var screens = DebugWave - HuntDefaults.FirstWaveNumber;
+            for (var screen = HuntDefaults.FirstWaveNumber; screen < screens; screen++)
+            {
+                _scenario.SetUpgradeChoice(0);
+                _scenario.Step();
+
+                var chainedHunt = _scenario.GetHunt();
+                Assert.That(chainedHunt.Phase, Is.EqualTo(HuntPhase.UpgradeSelection));
+                Assert.That(chainedHunt.PendingWaveNumber, Is.EqualTo(DebugWave));
+                Assert.That(chainedHunt.UpgradeScreenWave, Is.EqualTo(screen + 1));
+                Assert.That(chainedHunt.UpgradeScreensLeft, Is.EqualTo(screens - screen));
+            }
+
+            _scenario.SetUpgradeChoice(0);
             _scenario.Step();
 
             var hunt = _scenario.GetHunt();
             Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.WaveActive));
             Assert.That(hunt.WaveNumber, Is.EqualTo(DebugWave));
+            Assert.That(hunt.UpgradeScreensLeft, Is.Zero);
 
             var after = GetPlayerStats();
             Assert.That(
                 HasUpgradeImpact(before, after),
                 Is.True,
-                "Отладочный старт должен выдать улучшения за пройденные волны");
+                "Улучшения, выбранные на экранах отладочного старта, должны примениться к игроку");
         }
 
         [Test]

@@ -62,6 +62,7 @@ namespace Hunter.Presentation.UI
         private const string UpgradeTitleObjectName = "UpgradeTitle";
         private const string UpgradeTitle = "ВЫБЕРИТЕ УЛУЧШЕНИЕ";
         private const string UpgradeHintFormat = "Волна {0} из {1} · клик по карточке или клавиши 1–3";
+        private const string UpgradeDebugHintFormat = "Улучшение {0} из {1} · клик по карточке или клавиши 1–3";
         private const string UpgradeCardNamePrefix = "UpgradeCard";
         private const string UpgradeCardTitleObjectName = "Title";
         private const string UpgradeCardDescriptionObjectName = "Description";
@@ -181,7 +182,7 @@ namespace Hunter.Presentation.UI
         private float _upgradeShownAt;
         private float _decisionShownAt;
         private bool _upgradePopulated;
-        private int _populatedWave = int.MinValue;
+        private int _populatedScreenWave = int.MinValue;
         private bool _diagnosticsLogged;
 
         protected override void OnCreate()
@@ -481,10 +482,17 @@ namespace Hunter.Presentation.UI
         {
             if (_upgradeHint != null)
             {
-                _upgradeHint.text = string.Format(UpgradeHintFormat, hunt.PendingWaveNumber, hunt.TotalWaves);
+                // При отладочном старте экранов несколько: показываем прогресс выбора
+                // и общее число улучшений за пропущенные волны.
+                _upgradeHint.text = hunt.UpgradeScreensLeft > 0
+                    ? string.Format(
+                        UpgradeDebugHintFormat,
+                        hunt.UpgradeScreenWave,
+                        hunt.UpgradeScreenWave + hunt.UpgradeScreensLeft - 1)
+                    : string.Format(UpgradeHintFormat, hunt.PendingWaveNumber, hunt.TotalWaves);
             }
 
-            if (_upgradePopulated && _populatedWave == hunt.PendingWaveNumber)
+            if (_upgradePopulated && _populatedScreenWave == hunt.UpgradeScreenWave)
             {
                 return;
             }
@@ -522,7 +530,7 @@ namespace Hunter.Presentation.UI
             }
 
             _upgradePopulated = true;
-            _populatedWave = hunt.PendingWaveNumber;
+            _populatedScreenWave = hunt.UpgradeScreenWave;
         }
 
         /// <summary>Показывает, какая волна пройдена.</summary>
@@ -934,7 +942,7 @@ namespace Hunter.Presentation.UI
                 {
                     _upgradeShownAt = UnityEngine.Time.unscaledTime;
                     _upgradePopulated = false;
-                    _populatedWave = int.MinValue;
+                    _populatedScreenWave = int.MinValue;
                 }
             }
 
@@ -1115,7 +1123,7 @@ namespace Hunter.Presentation.UI
             _diagnosticsLogged = false;
             _debugWaveLogged = false;
             _upgradePopulated = false;
-            _populatedWave = int.MinValue;
+            _populatedScreenWave = int.MinValue;
 
             _canvasObject = new GameObject(CanvasObjectName, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = _canvasObject.GetComponent<Canvas>();

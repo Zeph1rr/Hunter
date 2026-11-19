@@ -95,7 +95,7 @@
 
 | Компонент | Поля | Файл | Назначение |
 |---|---|---|---|
-| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested`, `bool MenuRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
+| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `int UpgradeScreenWave`, `int UpgradeScreensLeft`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested`, `bool MenuRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
 | `HuntWaveState` | `int AliveEnemies`, `int QueuedEnemies`, `int TotalEnemies`, `float SpawnTimer` | `Components/HuntComponents.cs` | Счётчики текущей волны |
 | `SpawnQueue` | `EnemyId Id` | `Components/HuntComponents.cs` | Буфер-очередь состава волны |
 | `UpgradeChoices` | `UpgradeId Id` | `Components/HuntComponents.cs` | Буфер из трёх вариантов улучшения для текущего экрана выбора |
@@ -109,6 +109,8 @@
 
 - `UpgradeSeed` — seed выбора карточек; перевыбирается при старте и рестарте охоты;
 - `PendingWaveNumber` — волна, которая начнётся после выбора улучшения или после решения «остаться»;
+- `UpgradeScreenWave` — волна, по которой сгенерированы карточки текущего экрана; совпадает с `PendingWaveNumber`, кроме цепочки отладочного старта;
+- `UpgradeScreensLeft` — сколько экранов выбора осталось, включая текущий; больше нуля только при отладочном старте;
 - `UpgradeGenerationPending` — буфер `UpgradeChoices` нужно заполнить;
 - `SelectedUpgradeIndex` — индекс выбранной карточки, `-1` — выбор не сделан;
 - `UpgradeChoiceRequested` — UI просит применить выбранное улучшение;
@@ -181,9 +183,9 @@ Victory / Defeat / Exited --MenuRequested (HuntSceneFlow)--> сцена MainMenu
 **Только редактор и development-сборки.**
 - `DebugStartWave` добавляет `GameplayBootstrap` только при `Application.isEditor || Debug.isDebugBuild`; номер волны берёт `DebugStartWaveArgument` из аргумента `-hunter-start-wave N` (0 при отсутствии или ошибке разбора).
 - На стартовом экране значение меняют кнопки `−`/`+` из `HuntScreenSystem`; они пишут компонент напрямую, симуляция его не перезаписывает.
-- При `StartRequested` `HuntStateSystem` сначала вызывает `TryBeginDebugWave`: если компонент есть и `Wave > 1`, система выдаёт улучшения за волны `1…Wave-1` (`ApplyDebugUpgrades` — по одному случайному варианту из `UpgradeGenerator.Generate(wave, UpgradeSeed)`) и сразу вызывает `BeginWave`. Иначе открывается обычный `UpgradeSelection` для первой волны.
-- Улучшения применяются тем же `ApplyUpgradeId`, что и выбор карточки, поэтому отладочная прокачка эквивалентна обычной.
-- `Restart` вызывает `TryBeginDebugWave` повторно: после рестарта с итогового экрана охота снова начинается с выбранной волны.
+- При `StartRequested` `HuntStateSystem` сначала вызывает `TryBeginDebugWave`: если компонент есть и `Wave > 1`, открывается цепочка экранов выбора — по одному за каждую пропущенную волну (`UpgradeScreensLeft = Wave − 1`). `PendingWaveNumber` всё это время остаётся выбранной волной, а `UpgradeScreenWave` перебирает пропущенные волны `1…Wave-1`, поэтому наборы карточек на экранах различаются. После последнего выбора вызывается `BeginWave` для выбранной волны. Если отладочный старт выключен, открывается обычный `UpgradeSelection` для первой волны.
+- Выбранное на каждом экране улучшение применяется тем же `ApplyUpgrade`, что и в обычной охоте, поэтому отладочная прокачка эквивалентна обычной.
+- `Restart` вызывает `TryBeginDebugWave` повторно: после рестарта с итогового экрана охота снова начинается с выбранной волны и снова показывает цепочку экранов.
 
 ### 2.2 Генерация волны
 

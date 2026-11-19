@@ -34,7 +34,14 @@ namespace Hunter.Gameplay.Systems
             }
 
             var generated = new NativeList<UpgradeId>(Allocator.Temp);
-            UpgradeGenerator.Generate(hunt.ValueRO.PendingWaveNumber, hunt.ValueRO.UpgradeSeed, generated);
+
+            // Отладочный старт перебирает пропущенные волны: у каждого экрана свой номер волны,
+            // поэтому наборы карточек не повторяются. В обычной охоте номера совпадают.
+            var screenWave = hunt.ValueRO.UpgradeScreenWave >= HuntDefaults.FirstWaveNumber
+                ? hunt.ValueRO.UpgradeScreenWave
+                : hunt.ValueRO.PendingWaveNumber;
+
+            UpgradeGenerator.Generate(screenWave, hunt.ValueRO.UpgradeSeed, generated);
 
             var choices = SystemAPI.GetBuffer<UpgradeChoices>(huntEntity);
             choices.Clear();

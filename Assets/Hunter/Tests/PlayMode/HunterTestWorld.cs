@@ -123,6 +123,8 @@ namespace Hunter.Tests.PlayMode
             hunt.PhaseTimer = phaseTimer;
             hunt.WaveGenerationPending = false;
             hunt.UpgradeGenerationPending = false;
+            hunt.UpgradeScreenWave = waveNumber;
+            hunt.UpgradeScreensLeft = 0;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
             hunt.StartRequested = false;
@@ -167,6 +169,15 @@ namespace Hunter.Tests.PlayMode
         {
             var hunt = GetHunt();
             hunt.ContinueRequested = requested;
+            EntityManager.SetComponentData(HuntEntity, hunt);
+        }
+
+        /// <summary>Выбирает карточку улучшения и просит систему применить выбор.</summary>
+        public void SetUpgradeChoice(int index)
+        {
+            var hunt = GetHunt();
+            hunt.SelectedUpgradeIndex = index;
+            hunt.UpgradeChoiceRequested = true;
             EntityManager.SetComponentData(HuntEntity, hunt);
         }
 
@@ -277,6 +288,8 @@ namespace Hunter.Tests.PlayMode
                 WaveGenerationPending = false,
                 UpgradeSeed = HuntDefaults.DefaultRandomSeed,
                 PendingWaveNumber = 0,
+                UpgradeScreenWave = 0,
+                UpgradeScreensLeft = 0,
                 UpgradeGenerationPending = false,
                 SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex,
                 UpgradeChoiceRequested = false,

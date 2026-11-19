@@ -130,7 +130,15 @@ namespace Hunter.Gameplay.Systems
 
                     if (ApplyUpgrade(ref state, huntEntity, hunt.SelectedUpgradeIndex))
                     {
-                        BeginWave(ref hunt, ref wave, hunt.PendingWaveNumber);
+                        if (hunt.UpgradeScreensLeft > 1)
+                        {
+                            // Отладочный старт: следующая пропущенная волна получает свой экран выбора.
+                            BeginNextUpgradeScreen(ref hunt);
+                        }
+                        else
+                        {
+                            BeginWave(ref hunt, ref wave, hunt.PendingWaveNumber);
+                        }
                     }
                     else
                     {
@@ -205,6 +213,8 @@ namespace Hunter.Gameplay.Systems
             hunt.PhaseTimer = 0f;
             hunt.WaveGenerationPending = true;
             hunt.PendingWaveNumber = 0;
+            hunt.UpgradeScreenWave = waveNumber;
+            hunt.UpgradeScreensLeft = 0;
             hunt.UpgradeGenerationPending = false;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
@@ -226,10 +236,27 @@ namespace Hunter.Gameplay.Systems
             hunt.PhaseTimer = 0f;
             hunt.WaveGenerationPending = false;
             hunt.PendingWaveNumber = nextWaveNumber;
+            hunt.UpgradeScreenWave = nextWaveNumber;
+            hunt.UpgradeScreensLeft = 0;
             hunt.UpgradeGenerationPending = true;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
             hunt.ContinueRequested = false;
+        }
+
+        /// <summary>
+        /// Открывает следующий экран выбора за пропущенную волну отладочного старта.
+        /// Целевая волна не меняется: PendingWaveNumber остаётся волной старта.
+        /// </summary>
+        private static void BeginNextUpgradeScreen(ref HuntState hunt)
+        {
+            var targetWave = hunt.PendingWaveNumber;
+            var nextScreenWave = hunt.UpgradeScreenWave + 1;
+            var screensLeft = hunt.UpgradeScreensLeft - 1;
+
+            BeginUpgradeSelection(ref hunt, targetWave);
+            hunt.UpgradeScreenWave = nextScreenWave;
+            hunt.UpgradeScreensLeft = screensLeft;
         }
 
         /// <summary>
@@ -242,6 +269,8 @@ namespace Hunter.Gameplay.Systems
             hunt.PhaseTimer = 0f;
             hunt.WaveGenerationPending = false;
             hunt.PendingWaveNumber = nextWaveNumber;
+            hunt.UpgradeScreenWave = nextWaveNumber;
+            hunt.UpgradeScreensLeft = 0;
             hunt.UpgradeGenerationPending = false;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
@@ -249,7 +278,9 @@ namespace Hunter.Gameplay.Systems
         }
 
         /// <summary>
-        /// Запускает охоту сразу с волны отладочного старта и выдаёт улучшения за пройденные волны.
+        /// Запускает охоту с волны отладочного старта. Вместо мгновенных улучшений
+        /// открывает по экрану выбора за каждую пропущенную волну: старт с пятой волны
+        /// даёт четыре экрана, и игрок сам выбирает карточки.
         /// Возвращает false, если отладочный старт выключен и нужен обычный выбор улучшения.
         /// </summary>
         private bool TryBeginDebugWave(
@@ -271,39 +302,10 @@ namespace Hunter.Gameplay.Systems
 
             startWave = math.min(startWave, hunt.TotalWaves);
 
-            ApplyDebugUpgrades(ref state, startWave, hunt.UpgradeSeed);
-            BeginWave(ref hunt, ref wave, startWave);
+            BeginUpgradeSelection(ref hunt, startWave);
+            hunt.UpgradeScreenWave = HuntDefaults.FirstWaveNumber;
+            hunt.UpgradeScreensLeft = startWave - HuntDefaults.FirstWaveNumber;
             return true;
-        }
-
-        /// <summary>
-        /// Выдаёт по одному случайному улучшению за каждую волну до отладочной:
-        /// старт с пятой волны даёт четыре улучшения. Наборы берутся из того же генератора,
-        /// что и карточки между волнами, поэтому прокачка сопоставима с обычной игрой.
-        /// </summary>
-        private void ApplyDebugUpgrades(ref SystemState state, int startWave, uint seed)
-        {
-            if (_anyPlayerQuery.IsEmptyIgnoreFilter)
-            {
-                return;
-            }
-
-            var player = _anyPlayerQuery.GetSingletonEntity();
-            var choices = new NativeList<UpgradeId>(Allocator.Temp);
-            var random = new Random(seed == 0u ? UpgradeRuleDefaults.FallbackSeed : seed);
-
-            for (var waveNumber = HuntDefaults.FirstWaveNumber; waveNumber < startWave; waveNumber++)
-            {
-                UpgradeGenerator.Generate(waveNumber, seed, choices);
-                if (choices.Length == 0)
-                {
-                    continue;
-                }
-
-                ApplyUpgradeId(ref state, player, choices[random.NextInt(choices.Length)]);
-            }
-
-            choices.Dispose();
         }
 
         private static void SetPhase(ref HuntState hunt, HuntPhase phase)
@@ -312,6 +314,8 @@ namespace Hunter.Gameplay.Systems
             hunt.PhaseTimer = 0f;
             hunt.WaveGenerationPending = false;
             hunt.PendingWaveNumber = 0;
+            hunt.UpgradeScreenWave = 0;
+            hunt.UpgradeScreensLeft = 0;
             hunt.UpgradeGenerationPending = false;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;

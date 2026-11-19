@@ -718,6 +718,33 @@ Build Finished, Result: Success.
 
 ---
 
+## M6.7. Выбор улучшений при отладочном старте
+
+**Статус:** завершён.
+
+### Что сделано
+
+- Отладочный старт с волны `N` больше не выдаёт случайные улучшения: вместо этого открывается цепочка экранов выбора — по одному за каждую пропущенную волну.
+- В `HuntState` добавлены `UpgradeScreenWave` (волна, по которой сгенерированы карточки текущего экрана) и `UpgradeScreensLeft` (сколько экранов осталось, включая текущий). `PendingWaveNumber` всё время хранит выбранную волну старта.
+- `HuntStateSystem.TryBeginDebugWave` открывает `UpgradeSelection` вместо `BeginWave`; после выбора карточки `BeginNextUpgradeScreen` сдвигает `UpgradeScreenWave` и уменьшает `UpgradeScreensLeft`, пока не останется один экран — тогда вызывается `BeginWave`. Метод `ApplyDebugUpgrades` удалён.
+- `UpgradeGenerationSystem` генерирует карточки по `UpgradeScreenWave` (с запасным вариантом `PendingWaveNumber`), поэтому наборы на соседних экранах различаются.
+- `HuntScreenSystem` пересобирает карточки по `UpgradeScreenWave` и показывает на цепочке подпись `Улучшение k из N` вместо `Волна N из M`.
+- Рестарт сохраняет отладочный старт: после рестарта цепочка экранов показывается снова.
+
+### Проверка
+
+- Компиляция: `completed, failed=false`.
+- EditMode: 49/49.
+- PlayMode: 21/21 — добавлена `DebugStart_ChainedChoices_StartChosenWave`, переписана `DebugStart_OpensUpgradeScreenForEachSkippedWave`.
+- Play Mode вручную с `DebugStartWave.Wave = 3`: первый экран — подпись «Улучшение 1 из 2», второй — «Улучшение 2 из 2» с другим набором карточек, после второго выбора начинается волна 3 (`Phase = WaveActive`, `WaveNumber = 3`).
+
+### Ограничения M6.7
+
+- Пропущенные волны дают только экраны выбора: ресурсы и здоровье за них не начисляются, как и раньше.
+- Цепочка доступна только в редакторе и development-сборках, потому что зависит от `DebugStartWave`.
+
+---
+
 ## Как проводится автоматическая проверка
 
 ### Постоянные тесты
