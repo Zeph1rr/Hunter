@@ -357,7 +357,8 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 
 Сцена: `Assets/Hunter/Scenes/MainMenu.unity`  
 Префаб: `Assets/Hunter/Prefabs/UI/MainMenu.prefab`  
-Контроллер: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`
+Контроллеры: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`, `SettingsPanelController.cs`  
+Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`
 
 Меню — отдельная сцена, которая открывается первой. Вёрстка лежит в префабе, поэтому заголовок, подписи и положение кнопок можно менять в редакторе без правки кода; `MainMenuController` только подписывается на `Button.onClick`.
 
@@ -365,13 +366,38 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 |---|---|
 | «Новая игра» | `SceneManager.LoadScene(SceneNames.Gameplay)` |
 | «Загрузить игру» | заглушка, в префабе `interactable = false` |
-| «Настройки» | заглушка, в префабе `interactable = false` |
+| «Настройки» | открывает окно `SettingsPanel` (`SettingsPanelController.Show`) |
 | «Выход» | `Application.Quit()`; в редакторе `EditorApplication.isPlaying = false` |
 
-`MainMenuController.Awake` вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей.
+`MainMenuController.Awake` вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Там же вызываются `GameSettings.Load` и `GameSettings.ApplySavedDisplay`: меню — первая сцена, поэтому сохранённые громкость и разрешение применяются при запуске игры.
 
 `EventSystem` сцены использует `InputSystemUIInputModule` с действиями `UI/Point`, `UI/Click`, `UI/Navigate`, `UI/Submit`, `UI/Cancel` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики и навигация по кнопкам работают через штатные uGUI-события.
 
 Возврат в меню: на итоговом экране охоты (`Victory`, `Defeat`, `Exited`) рядом с «Заново» есть кнопка «Выйти в меню». Она ставит `HuntState.MenuRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `MainMenu`. Esc и кнопка «Выйти из охоты» по-прежнему ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно вернуться в меню.
 
 `ViewSyncSystem.Initialize` при смене корня представлений забывает объекты прошлой сцены, а освобождение уничтоженных представлений пропускает `Instance == null`: иначе повторный вход в охоту падал бы на `MissingReferenceException`.
+
+### 10.1 Окно настроек
+
+Иерархия внутри префаба:
+
+```
+SettingsPanel (Image, затемнение на весь экран, выключен по умолчанию, SettingsPanelController)
+  Window (Image, панель 1120×900 по центру)
+    Title «НАСТРОЙКИ»
+    ResolutionLabel + ResolutionDropdown
+    ScreenModeLabel + ScreenModeDropdown
+    LanguageLabel + LanguageDropdown
+    MasterVolumeLabel + MasterVolumeSlider + MasterVolumeValue
+    MusicVolumeLabel + MusicVolumeSlider + MusicVolumeValue
+    SfxVolumeLabel + SfxVolumeSlider + SfxVolumeValue
+    CloseButton «Закрыть»
+```
+
+- Списки и ползунки собраны из `DefaultControls.CreateDropdown`/`CreateSlider`. Внешний вид панели настроен в сцене `MainMenu` через overrides префаба: фон окна — `main_menu_background_full_hr.png`, ползунки — `Slider_hr` (дорожка), `Slider_axis_hr` (заполнение) и `slider_lever_hr` (ручка). Правки внешнего вида и расположения удобнее делать в сцене, не пересобирая префаб.
+- `SettingsPanel` выключен в префабе, поэтому `Awake` контроллера выполняется при первом открытии. `Show` включает объект, пересобирает список разрешений и заполняет элементы сохранёнными значениями через `SetValueWithoutNotify`.
+- Список разрешений: `Screen.resolutions` (при пустом ответе — запасной набор 720p…4K) плюс текущее разрешение, по возрастанию; текущее помечается подписью «· текущее».
+- Режимы окна: «Оконный» → `FullScreenMode.Windowed`, «Оконный без рамки» → `FullScreenMode.FullScreenWindow`, «Полноэкранный» → `FullScreenMode.ExclusiveFullScreen`.
+- Изменение разрешения или режима сразу вызывает `Screen.SetResolution`; изменение общей громкости — `AudioListener.volume`. Музыка, звуки и язык в MVP только сохраняются: аудиоисточников и локализации в игре нет.
+- Закрытие — кнопка «Закрыть» или Esc (`Keyboard.current.escapeKey`). Значения пишутся в `PlayerPrefs` с ключами `hunter.settings.*` и переживают перезапуск.
+- В редакторе `Screen.SetResolution` не меняет разрешение Game View, поэтому полноэкранный режим и выбор разрешения проверяются только в сборке.

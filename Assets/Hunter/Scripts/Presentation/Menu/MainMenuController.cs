@@ -10,23 +10,29 @@ namespace Hunter.Presentation.Menu
 {
     /// <summary>
     /// Главное меню. Вёрстка живёт в префабе MainMenu, контроллер только подписывается на кнопки.
-    /// «Новая игра» загружает сцену охоты, «Выход» закрывает игру (в редакторе останавливает Play Mode).
+    /// «Новая игра» загружает сцену охоты, «Настройки» открывает окно настроек,
+    /// «Выход» закрывает игру (в редакторе останавливает Play Mode).
     /// </summary>
     public sealed class MainMenuController : MonoBehaviour
     {
         private const string LoadGameStubMessage = "[MainMenu] «Загрузить игру» — заглушка";
-        private const string SettingsStubMessage = "[MainMenu] «Настройки» — заглушка";
         private const string MissingButtonMessage = "MainMenuController: не назначены кнопки меню в префабе.";
+        private const string MissingSettingsMessage = "MainMenuController: не назначено окно настроек в префабе.";
 
         [SerializeField] private Button _newGameButton;
         [SerializeField] private Button _loadGameButton;
         [SerializeField] private Button _settingsButton;
         [SerializeField] private Button _exitButton;
+        [SerializeField] private SettingsPanelController _settingsPanel;
 
         private void Awake()
         {
             // Мир ECS переживает смену сцены: перед меню убираем всё, что создала прошлая охота.
             ClearHuntWorld();
+
+            // Настройки читаются один раз за запуск и сразу применяются к окну и звуку.
+            GameSettings.Load();
+            GameSettings.ApplySavedDisplay();
         }
 
         private void OnEnable()
@@ -40,7 +46,7 @@ namespace Hunter.Presentation.Menu
             _newGameButton.onClick.AddListener(OnNewGameClicked);
             _exitButton.onClick.AddListener(OnExitClicked);
 
-            // «Загрузить игру» и «Настройки» пока заглушки: в префабе у них interactable = false.
+            // «Загрузить игру» пока заглушка: в префабе у неё interactable = false.
             if (_loadGameButton != null)
             {
                 _loadGameButton.onClick.AddListener(OnLoadGameClicked);
@@ -85,9 +91,15 @@ namespace Hunter.Presentation.Menu
             Debug.Log(LoadGameStubMessage);
         }
 
-        private static void OnSettingsClicked()
+        private void OnSettingsClicked()
         {
-            Debug.Log(SettingsStubMessage);
+            if (_settingsPanel == null)
+            {
+                Debug.LogError(MissingSettingsMessage, this);
+                return;
+            }
+
+            _settingsPanel.Show();
         }
 
         /// <summary>Выход из игры. В редакторе Application.Quit не работает, поэтому останавливаем Play Mode.</summary>
