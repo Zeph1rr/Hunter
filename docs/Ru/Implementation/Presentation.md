@@ -1,7 +1,7 @@
 # Presentation-слой
 
-Версия: v0.9  
-Обновлено: 16.11.2026
+Версия: v0.10  
+Обновлено: 20.11.2026
 
 ---
 
@@ -182,7 +182,7 @@ HUD (Canvas, CanvasScaler, GraphicRaycaster, HudController)
 
 Цвета: здоровье — красный `0.84, 0.22, 0.20`, способность — синий `0.36, 0.56, 0.95`. Фоны полос тёмные полупрозрачные.
 
-Номер волны и ресурсы в HUD показывает не `HudController`, а текстовая строка `Status` на канвасе `HuntScreenSystem` (раздел 5.3): так все подписи живут на одном канвасе и не требуют ручной сборки сцены.
+Номер волны и ресурсы в HUD показывает не `HudController`, а текстовая строка `HuntStatus` на канвасе `HuntScreenSystem` (раздел 5.3): так все подписи живут на одном канвасе и не требуют ручной сборки сцены.
 
 `HudController` ищет игрока по `PlayerTag` и босса по `BossTag + Health`, кэширует `EntityQuery` и обновляет полосы каждый кадр. При выходе из Play Mode запросы освобождаются только если ECS-мир ещё существует.
 
@@ -191,45 +191,43 @@ HUD (Canvas, CanvasScaler, GraphicRaycaster, HudController)
 ## 5. Экраны охоты
 
 Файл: `Assets/Hunter/Scripts/Presentation/UI/HuntScreenSystem.cs`  
-Группа: `PresentationSystemGroup`
+Группа: `PresentationSystemGroup`  
+Реестр: `Assets/Hunter/Scripts/Presentation/UI/HuntScreenPrefabRegistry.cs`, ассет `Assets/Hunter/Config/HuntScreenPrefabRegistry.asset`  
+Prefab-ы: `Assets/Hunter/Prefabs/UI/Gameplay/`
 
-Managed-система строит стартовый и итоговый экраны программно, поэтому в сцене нет отдельных панелей и префабов. Это осознанный компромисс: сцена не требует ручной сборки UI, а экраны можно заменить обычными объектами позже.
+В рантайме система создаёт только канвас `HuntScreens` и `EventSystem`, а вёрстку окон берёт из префабов через `HuntScreenPrefabRegistry`. Экран можно менять в редакторе без правки кода: система показывает нужный префаб и обновляет содержимое через компоненты-представления.
 
 ### 5.1 Что создаётся
 
 ```
-HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
-  StartPanel (Image, тёмный оверлей)
-    Title "ОХОТА"
-    Subtitle "Отбей 5 волн и выживи"
-    Resources (пусто)
-    Button "Начать охоту"
-    DebugWaveRow (только редактор и development-сборка)
-      DebugWaveMinus "−", DebugWaveLabel, DebugWavePlus "+"
-  ResultPanel (Image, тёмный оверлей)
-    Title "ПОБЕДА" / "ПОРАЖЕНИЕ" / "ОХОТА ЗАВЕРШЕНА"
-    Subtitle "Пройдено волн: N из M"
-    Resources "Собрано ресурсов: N"
-    Button "Заново"
-    SecondaryButton "Выйти в меню"
-  UpgradePanel (Image, тёмный оверлей)
-    UpgradeTitle "ВЫБЕРИТЕ УЛУЧШЕНИЕ"
-    UpgradeHint "Волна N из M · клик по карточке или клавиши 1–3"
-    UpgradeCard1..3 (Image, карточка)
-      Title, Description, Hotkey "1" / "2" / "3"
-  DecisionPanel (Image, тёмный оверлей, виден в BetweenWaves)
-    DecisionTitle "ПРОДОЛЖИТЬ ОХОТУ?"
-    DecisionHint "Волна N из M пройдена"
-    StayButton "Остаться"
-    ExitButton "Выйти из охоты"
-  Status "Волна N/M    Ресурсы: K"
+HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётся в рантайме
+  HuntStartScreen(Clone)     — prefab HuntStartScreen
+  HuntResultScreen(Clone)    — prefab HuntResultScreen
+  HuntUpgradeScreen(Clone)   — prefab HuntUpgradeScreen
+  HuntDecisionScreen(Clone)  — prefab HuntDecisionScreen
+  HuntStatus(Clone)          — prefab HuntStatus
 ```
 
+Состав префабов:
+
+| Prefab | Компонент-представление | Содержимое |
+|---|---|---|
+| `HuntStartScreen` | `HuntStartScreenView` | `Title` «ОХОТА», `Subtitle` «Отбей 5 волн и выживи», `Resources`, кнопка «Начать охоту», `DebugWaveRow` с `−`, подписью и `+` |
+| `HuntResultScreen` | `HuntResultScreenView` | `Title` («ПОБЕДА» / «ПОРАЖЕНИЕ» / «ОХОТА ЗАВЕРШЕНА»), `Subtitle`, `Resources`, кнопки «Заново» и «Выйти в меню» |
+| `HuntUpgradeScreen` | `HuntUpgradeScreenView` | заголовок «ВЫБЕРИТЕ УЛУЧШЕНИЕ», `UpgradeHint`, три вложенных prefab-инстанса `HuntUpgradeCard` |
+| `HuntUpgradeCard` | `HuntUpgradeCardView` | `Title`, `Description`, `Hotkey`; используется всеми тремя слотами |
+| `HuntDecisionScreen` | `HuntDecisionScreenView` | заголовок «ПРОДОЛЖИТЬ ОХОТУ?», `DecisionHint`, кнопки «Остаться» и «Выйти из охоты» |
+| `HuntStatus` | `HuntStatusView` | текст «Волна N/M    Ресурсы: K» в правом верхнем углу |
+
+- Кнопки несут компонент `HuntButtonView`: ссылка на `Button`, цвета обычного состояния и наведения, доступ к `Image` и `RectTransform`. Карточка улучшения хранит ссылки на фон и тексты, поэтому система заполняет её через `SetContent`.
+- `HuntUpgradeScreen` содержит три prefab-инстанса `HuntUpgradeCard` (`UpgradeCard1..3`) шириной 420 и высотой 380 с зазором 40; вложенность видна в префабе, поэтому карточку можно править один раз для всех слотов.
 - Canvas использует `CanvasScaler` с референсным разрешением 1920×1080 и `matchWidthOrHeight = 0.5`.
-- Шрифт берётся из встроенных ресурсов: `LegacyRuntime.ttf`, запасной — `Arial.ttf`.
+- Шрифт задан в префабах: встроенный `LegacyRuntime.ttf` (запасной вариант — `Arial.ttf`).
+- Спрайты окон лежат в `Assets/Hunter/Images/UI/Gameplay` и назначены в префабах: фон и рамка (`game_menu_background`, `game_menu_background_hr`), кнопки (`game_menu_button_1_hr`, `game_menu_button_3_hr`). Карточка улучшения использует общий фон из этого набора.
 - Если в сцене нет `EventSystem`, система создаёт его; если у существующего `EventSystem` нет модуля ввода, добавляется `InputSystemUIInputModule`. Legacy `StandaloneInputModule` не работает, потому что проект использует только новый Input System.
-- Карточки расположены в ряд по центру: ширина 420, высота 380, зазор 40. Текст описания переносится по словам (`HorizontalWrapMode.Wrap`).
-- UI собирается лениво и только в активной сцене `Gameplay`: ECS-мир переживает смену сцены, поэтому после возврата в меню канвас `HuntScreens` уничтожается, а при повторном входе в охоту `BuildUi` создаёт его заново и сбрасывает флаги диагностики.
+- UI собирается лениво и только в активной сцене `Gameplay`: ECS-мир переживает смену сцены, поэтому после возврата в меню канвас `HuntScreens` уничтожается вместе с экземплярами префабов, а при повторном входе в охоту `BuildUi` создаёт их заново и сбрасывает флаги диагностики.
+- Если реестр не назначен или в нём нет префаба, система пишет ошибку с именем экрана и работает без этого окна; если на корне префаба нет компонента-представления, ошибка называет объект и тип компонента.
+- Чтобы добавить или заменить окно, достаточно создать префаб в `Assets/Hunter/Prefabs/UI/Gameplay` и назначить его в `HuntScreenPrefabRegistry.asset`; сцена `Gameplay` при этом не меняется.
 
 ### 5.2 Связь с ECS
 
@@ -250,7 +248,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 
 ### 5.3 Статусная строка
 
-- Текст `Status` закреплён в правом верхнем углу канваса с отступом 24 px.
+- Текст `HuntStatus` закреплён в правом верхнем углу канваса с отступом 24 px.
 - Формат: `Волна N/M    Ресурсы: K`; в фазе выбора и на зачистке показывается номер текущей/будущей волны.
 - Строка видна в `UpgradeSelection`, `BetweenWaves`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
 - Ресурсы читаются из синглтона `ResourceWallet`, текст обновляется только при изменении значения.
@@ -258,7 +256,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 
 ### 5.4 Отладочный старт с выбранной волны
 
-Строка есть только там, где выполняется `Application.isEditor || Debug.isDebugBuild`: в релизной сборке `BuildDebugWaveRow` не вызывается, а `GameplayBootstrap` не добавляет компонент `DebugStartWave`.
+Строка лежит в префабе `HuntStartScreen` и включается только там, где выполняется `Application.isEditor || Debug.isDebugBuild`: в релизной сборке `HuntScreenSystem` выключает `DebugWaveRow`, а `GameplayBootstrap` не добавляет компонент `DebugStartWave`.
 
 - `DebugWaveRow` занимает полосу `0.22…0.78` по ширине и `0.03…0.12` по высоте панели: снизу от кнопки «Начать охоту», поэтому клики по ним не пересекаются.
 - Подпись: `Отладочный старт: волна N из M · улучшений: K`, где `K = N − 1` — столько экранов выбора будет показано. Первая волна означает обычный старт с выбором улучшения.
@@ -284,6 +282,14 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 | Prefab спринтера | `Prefabs/Views/Enemy_Sprinter.prefab` | `SpriteRenderer`, sorting order 0 |
 | Prefab босса | `Prefabs/Views/Enemy_Boss.prefab` | `SpriteRenderer`, sorting order 0 |
 | Реестр view | `Config/ViewPrefabRegistry.asset` | Индекс = `ViewId` |
+| Реестр окон охоты | `Config/HuntScreenPrefabRegistry.asset` | Ссылки на 5 префабов окон |
+| Спрайты окон охоты | `Images/UI/Gameplay/*.png` | `game_menu_background` — фон, `game_menu_background_hr` — рамка, `game_menu_button_1_hr` и `game_menu_button_3_hr` — кнопки |
+| Стартовый экран | `Prefabs/UI/Gameplay/HuntStartScreen.prefab` | `HuntStartScreenView`, отладочная строка |
+| Итоговый экран | `Prefabs/UI/Gameplay/HuntResultScreen.prefab` | `HuntResultScreenView`, две кнопки |
+| Выбор улучшения | `Prefabs/UI/Gameplay/HuntUpgradeScreen.prefab` | `HuntUpgradeScreenView`, 3 вложенные карточки |
+| Карточка улучшения | `Prefabs/UI/Gameplay/HuntUpgradeCard.prefab` | `HuntUpgradeCardView` |
+| Решение между волнами | `Prefabs/UI/Gameplay/HuntDecisionScreen.prefab` | `HuntDecisionScreenView` |
+| Статусная строка | `Prefabs/UI/Gameplay/HuntStatus.prefab` | `HuntStatusView` |
 | Input Actions | `Input/HunterInputActions.inputactions` | Карта `Hunter` |
 
 Спрайты сгенерированы процедурно кодом, потому что AI-генерация ассетов недоступна. Их можно заменить на финальный арт без изменения кода — достаточно обновить prefab.
@@ -339,13 +345,13 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10)
 В `Gameplay.unity` на объекте `Gameplay` назначены:
 
 - `GameplayBootstrap` — параметры арены и игрока;
-- `PresentationBootstrap` — `ViewPrefabRegistry` и `Gameplay/Views`;
+- `PresentationBootstrap` — `ViewPrefabRegistry`, `Gameplay/Views` и `HuntScreenPrefabRegistry`;
 - `InputBridge` — `HunterInputActions` и `Main Camera`;
 - `HuntSceneFlow` — загрузка `MainMenu` по флагу `HuntState.MenuRequested`.
 
 На объекте `HUD` у `HudController` назначены обе `Image`-полосы. Текст здоровья и полоса босса в сцене не хранятся: их создаёт `HudController` в `Awake`.
 
-Стартовый экран, экран выбора улучшения, экран решения между волнами, итоговый экран и статусная строка в сцене отсутствуют: их создаёт `HuntScreenSystem` вместе с `EventSystem`. Отдельные объекты под них не нужны.
+Стартовый экран, экран выбора улучшения, экран решения между волнами, итоговый экран и статусная строка хранятся в префабах `Prefabs/UI/Gameplay`: в сцене их нет, `HuntScreenSystem` создаёт канвас `HuntScreens` вместе с `EventSystem` и инстанцирует нужные префабы. Отдельные объекты под них в сцене не нужны.
 
 ### Особенность редактора
 

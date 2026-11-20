@@ -1,4 +1,5 @@
 using Hunter.Presentation.Diagnostics;
+using Hunter.Presentation.UI;
 using Hunter.Presentation.Views;
 using Unity.Entities;
 using UnityEngine;
@@ -6,7 +7,8 @@ using UnityEngine;
 namespace Hunter.Presentation.Bootstrap
 {
     /// <summary>
-    /// Подключает presentation-слой к ECS-миру: передаёт системе синхронизации реестр prefab-ов и корень представлений.
+    /// Подключает presentation-слой к ECS-миру: передаёт системе синхронизации реестр prefab-ов и корень представлений,
+    /// а системе экранов — реестр prefab-ов окон охоты.
     /// В редакторе и development-сборках дополнительно включает отладочные индикаторы радиусов.
     /// </summary>
     [DefaultExecutionOrder(-50)]
@@ -14,6 +16,7 @@ namespace Hunter.Presentation.Bootstrap
     {
         [SerializeField] private ViewPrefabRegistry _viewPrefabRegistry;
         [SerializeField] private Transform _viewsRoot;
+        [SerializeField] private HuntScreenPrefabRegistry _huntScreenRegistry;
 
         private void Start()
         {
@@ -26,6 +29,9 @@ namespace Hunter.Presentation.Bootstrap
 
             var viewSyncSystem = world.GetOrCreateSystemManaged<ViewSyncSystem>();
             viewSyncSystem.Initialize(_viewPrefabRegistry, _viewsRoot);
+
+            var huntScreenSystem = world.GetOrCreateSystemManaged<HuntScreenSystem>();
+            huntScreenSystem.Initialize(_huntScreenRegistry);
 
             // Отладочные круги нужны только на этапе разработки: в релизной сборке их нет.
             if (Application.isEditor || Debug.isDebugBuild)

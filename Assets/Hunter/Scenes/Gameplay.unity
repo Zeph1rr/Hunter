@@ -453,6 +453,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.Bootstrap.PresentationBootstrap
   _viewPrefabRegistry: {fileID: 11400000, guid: 27e6fd4b763376d48a2fb9c29adf28a9, type: 2}
   _viewsRoot: {fileID: 1045528045}
+  _huntScreenRegistry: {fileID: 11400000, guid: 22a39880526bff245a01dac7784fdc3c, type: 2}
 --- !u!114 &569473964
 MonoBehaviour:
   m_ObjectHideFlags: 0

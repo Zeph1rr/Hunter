@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d76c45d0fba0a8e4d894f26bfe901fd3, type: 3}
+  m_Name: HuntScreenPrefabRegistry
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.HuntScreenPrefabRegistry
+  _startScreen: {fileID: 3167178339296969901, guid: a411fd4af2d6344419e4692268080be5, type: 3}
+  _resultScreen: {fileID: 5068815230595361287, guid: b531b904ef1858547a3667de2b83f998, type: 3}
+  _upgradeScreen: {fileID: 5009040862155245827, guid: 33f38c24934765740a8008349570db6d, type: 3}
+  _decisionScreen: {fileID: 701943546838625051, guid: 9d393b0938928384c8589701ccb9f32a, type: 3}
+  _status: {fileID: 5484626691049865016, guid: e70cbdff6b7e1764faa977b7ce268451, type: 3}

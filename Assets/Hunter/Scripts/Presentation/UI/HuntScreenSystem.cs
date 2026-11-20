@@ -12,34 +12,35 @@ using UnityEngine.UI;
 namespace Hunter.Presentation.UI
 {
     /// <summary>
-    /// Стартовый экран и экран итога охоты.
-    /// Строит uGUI программно, чтобы сцена не зависела от ручной сборки панелей.
+    /// Стартовый экран, выбор улучшения, решение между волнами и экран итога охоты.
+    /// Вёрстка лежит в prefab-ах из HuntScreenPrefabRegistry, система только показывает
+    /// нужное окно и обновляет тексты.
     /// Только читает ECS и отправляет request-флаги в HuntState.
     /// </summary>
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class HuntScreenSystem : SystemBase
     {
-        private const string FontResourceName = "LegacyRuntime.ttf";
-        private const string FallbackFontResourceName = "Arial.ttf";
         private const string CanvasObjectName = "HuntScreens";
         private const string EventSystemObjectName = "EventSystem";
-        private const string StartPanelName = "StartPanel";
-        private const string ResultPanelName = "ResultPanel";
-        private const string PrimaryButtonObjectName = "Button";
-        private const string SecondaryButtonObjectName = "SecondaryButton";
 
-        private const string StartTitle = "ОХОТА";
-        private const string StartHint = "Отбей 5 волн и выживи";
-        private const string StartButtonLabel = "Начать охоту";
+        private const string StartScreenLabel = "стартовый экран";
+        private const string ResultScreenLabel = "итоговый экран";
+        private const string UpgradeScreenLabel = "экран выбора улучшения";
+        private const string DecisionScreenLabel = "экран решения между волнами";
+        private const string StatusScreenLabel = "статусная строка";
+
         private const string VictoryTitle = "ПОБЕДА";
         private const string DefeatTitle = "ПОРАЖЕНИЕ";
         private const string ExitTitle = "ОХОТА ЗАВЕРШЕНА";
-        private const string RestartButtonLabel = "Заново";
-        private const string MenuButtonLabel = "Выйти в меню";
         private const string MainMenuMessage = "[HuntUI] кнопка: выйти в меню";
         private const string ResultResourcesFormat = "Собрано ресурсов: {0}";
         private const string ResultWavesFormat = "Пройдено волн: {0} из {1}";
-        private const string MissingFontMessage = "HuntScreenSystem: не найден встроенный шрифт UI, тексты не отобразятся.";
+        private const string MissingRegistryMessage =
+            "HuntScreenSystem: не назначен HuntScreenPrefabRegistry, экраны охоты не будут показаны.";
+        private const string MissingScreenPrefabFormat =
+            "HuntScreenSystem: в HuntScreenPrefabRegistry не назначен prefab: {0}.";
+        private const string MissingViewComponentFormat =
+            "HuntScreenSystem: на объекте {0} нет компонента {1}.";
         private const string UiDiagnosticsFormat =
             "[HuntUI] EventSystem={0}, модуль={1}, клик мышью={2}, клавиатура={3}";
         private const string StartButtonMessage = "[HuntUI] кнопка: старт";
@@ -57,124 +58,39 @@ namespace Hunter.Presentation.UI
 
         private const string UpgradeSelectMessageFormat = "[HuntUI] улучшение: {0}";
         private const string UpgradeSelectFallbackFormat = "[HuntUI] улучшение: вариант {0}";
-        private const string UpgradePanelName = "UpgradePanel";
-        private const string UpgradeHintObjectName = "UpgradeHint";
-        private const string UpgradeTitleObjectName = "UpgradeTitle";
-        private const string UpgradeTitle = "ВЫБЕРИТЕ УЛУЧШЕНИЕ";
         private const string UpgradeHintFormat = "Волна {0} из {1} · клик по карточке или клавиши 1–3";
         private const string UpgradeDebugHintFormat = "Улучшение {0} из {1} · клик по карточке или клавиши 1–3";
-        private const string UpgradeCardNamePrefix = "UpgradeCard";
-        private const string UpgradeCardTitleObjectName = "Title";
-        private const string UpgradeCardDescriptionObjectName = "Description";
-        private const string UpgradeCardHotkeyObjectName = "Hotkey";
-        private const string StatusObjectName = "Status";
         private const string StatusFormat = "Волна {0}/{1}    Ресурсы: {2}";
 
-        private const string DecisionPanelName = "DecisionPanel";
-        private const string DecisionTitleObjectName = "DecisionTitle";
-        private const string DecisionHintObjectName = "DecisionHint";
-        private const string DecisionTitle = "ПРОДОЛЖИТЬ ОХОТУ?";
         private const string DecisionHintFormat = "Волна {0} из {1} пройдена";
-        private const string StayButtonLabel = "Остаться";
-        private const string ExitButtonLabel = "Выйти из охоты";
-        private const string StayButtonName = "StayButton";
-        private const string ExitButtonName = "ExitButton";
         private const string DecisionStayMessage = "[HuntUI] решение: остаться";
         private const string DecisionExitMessage = "[HuntUI] решение: выйти";
 
         // Отладочный старт с выбранной волны: есть только в редакторе и development-сборках.
-        private const string DebugWaveRowName = "DebugWaveRow";
-        private const string DebugWaveLabelObjectName = "DebugWaveLabel";
-        private const string DebugWaveMinusObjectName = "DebugWaveMinus";
-        private const string DebugWavePlusObjectName = "DebugWavePlus";
-        private const string DebugWaveMinusLabel = "−";
-        private const string DebugWavePlusLabel = "+";
         private const string DebugWaveLabelFormat = "Отладочный старт: волна {0} из {1} · улучшений: {2}";
         private const string DebugWaveMessageFormat = "[HuntUI] отладочный старт: волна {0}";
         private const string DebugWaveAvailableFormat =
             "[HuntUI] отладочный старт: волна {0} из {1}, улучшений {2}, компонент={3}";
-        private const float DebugWaveFontSize = 26f;
-        private const float DebugWaveButtonFontSize = 30f;
 
         private const int ScreenSortingOrder = 10;
-        private const float OverlayAlpha = 0.78f;
-        private const float TitleFontSize = 72f;
-        private const float SubtitleFontSize = 32f;
-        private const float ResourcesFontSize = 36f;
-        private const float ButtonFontSize = 34f;
-        private const float UpgradeTitleFontSize = 48f;
-        private const float UpgradeHintFontSize = 26f;
-        private const float UpgradeCardTitleFontSize = 34f;
-        private const float UpgradeCardDescriptionFontSize = 26f;
-        private const float UpgradeCardHotkeyFontSize = 30f;
-        private const float StatusFontSize = 30f;
-        private const float DecisionTitleFontSize = 56f;
-        private const float DecisionHintFontSize = 30f;
-        private const float DecisionButtonFontSize = 32f;
-        private const float MatchWidthOrHeight = 0.5f;
-
-        private const float UpgradeCardWidth = 420f;
-        private const float UpgradeCardHeight = 380f;
-        private const float UpgradeCardGap = 40f;
-        private const float UpgradeCardOffsetY = -20f;
-        private const float StatusMargin = 24f;
-        private const float StatusWidth = 480f;
-        private const float StatusHeight = 40f;
-
-        /// <summary>Задержка после показа экрана, чтобы клик по фокусу окна не запускал охоту.</summary>
         private const float ConfirmGuardSeconds = 0.3f;
 
         private static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
-        private static readonly Vector2 SingleButtonMin = new Vector2(0.35f, 0.18f);
-        private static readonly Vector2 SingleButtonMax = new Vector2(0.65f, 0.3f);
-        private static readonly Vector2 TwoButtonLeftMin = new Vector2(0.18f, 0.18f);
-        private static readonly Vector2 TwoButtonLeftMax = new Vector2(0.46f, 0.3f);
-        private static readonly Vector2 TwoButtonRightMin = new Vector2(0.54f, 0.18f);
-        private static readonly Vector2 TwoButtonRightMax = new Vector2(0.82f, 0.3f);
-        private static readonly Color OverlayColor = new Color(0.05f, 0.07f, 0.1f, OverlayAlpha);
-        private static readonly Color ButtonColor = new Color(0.36f, 0.56f, 0.95f, 1f);
-        private static readonly Color ButtonHoverColor = new Color(0.47f, 0.66f, 1f, 1f);
-        private static readonly Color StayButtonColor = new Color(0.3f, 0.6f, 0.36f, 1f);
-        private static readonly Color StayButtonHoverColor = new Color(0.4f, 0.75f, 0.46f, 1f);
-        private static readonly Color ExitButtonColor = new Color(0.62f, 0.28f, 0.26f, 1f);
-        private static readonly Color ExitButtonHoverColor = new Color(0.78f, 0.36f, 0.33f, 1f);
-        private static readonly Color UpgradeCardColor = new Color(0.13f, 0.18f, 0.28f, 0.98f);
-        private static readonly Color UpgradeCardHoverColor = new Color(0.2f, 0.28f, 0.42f, 1f);
-        private static readonly Color DebugWaveButtonColor = new Color(0.22f, 0.28f, 0.38f, 1f);
-        private static readonly Color DebugWaveButtonHoverColor = new Color(0.32f, 0.4f, 0.52f, 1f);
+        private const float MatchWidthOrHeight = 0.5f;
 
+        private HuntScreenPrefabRegistry _registry;
         private GameObject _canvasObject;
         private GameObject _eventSystemObject;
         private GameObject _startPanel;
         private GameObject _resultPanel;
         private GameObject _upgradePanel;
         private GameObject _decisionPanel;
-        private Text _resultTitle;
-        private Text _resultSubtitle;
-        private Text _resultResources;
-        private Text _upgradeHint;
+        private HuntStartScreenView _startView;
+        private HuntResultScreenView _resultView;
+        private HuntUpgradeScreenView _upgradeView;
+        private HuntDecisionScreenView _decisionView;
         private Text _statusText;
-        private Text _decisionHint;
-        private Image _startButtonImage;
-        private Image _resultButtonImage;
-        private Image _resultMenuButtonImage;
-        private Image _stayButtonImage;
-        private Image _exitButtonImage;
-        private RectTransform _startButtonRect;
-        private RectTransform _resultButtonRect;
-        private RectTransform _resultMenuButtonRect;
-        private RectTransform _stayButtonRect;
-        private RectTransform _exitButtonRect;
-        private Text _debugWaveText;
-        private Image _debugWaveMinusImage;
-        private Image _debugWavePlusImage;
-        private RectTransform _debugWaveMinusRect;
-        private RectTransform _debugWavePlusRect;
         private bool _debugWaveLogged;
-        private readonly Image[] _upgradeCardImages = new Image[UpgradeRuleDefaults.ChoiceCount];
-        private readonly RectTransform[] _upgradeCardRects = new RectTransform[UpgradeRuleDefaults.ChoiceCount];
-        private readonly Text[] _upgradeCardTitles = new Text[UpgradeRuleDefaults.ChoiceCount];
-        private readonly Text[] _upgradeCardDescriptions = new Text[UpgradeRuleDefaults.ChoiceCount];
         private EntityQuery _huntQuery;
 
         private float _startShownAt;
@@ -184,6 +100,13 @@ namespace Hunter.Presentation.UI
         private bool _upgradePopulated;
         private int _populatedScreenWave = int.MinValue;
         private bool _diagnosticsLogged;
+        private bool _uiUnavailable;
+
+        /// <summary>Передаёт системе реестр prefab-ов экранов охоты.</summary>
+        public void Initialize(HuntScreenPrefabRegistry registry)
+        {
+            _registry = registry;
+        }
 
         protected override void OnCreate()
         {
@@ -205,12 +128,23 @@ namespace Hunter.Presentation.UI
                     DestroyUi();
                 }
 
+                _uiUnavailable = false;
+                return;
+            }
+
+            if (_uiUnavailable)
+            {
                 return;
             }
 
             if (_canvasObject == null)
             {
                 BuildUi();
+            }
+
+            if (_canvasObject == null)
+            {
+                return;
             }
 
             LogDiagnosticsOnce();
@@ -269,13 +203,17 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var overStart = showStart && IsPointerOver(_startButtonRect);
-            var overRestart = showResult && IsPointerOver(_resultButtonRect);
-            var overMenu = showResult && IsPointerOver(_resultMenuButtonRect);
+            var startButton = _startView != null ? _startView.StartButton : null;
+            var restartButton = _resultView != null ? _resultView.RestartButton : null;
+            var menuButton = _resultView != null ? _resultView.MenuButton : null;
 
-            UpdateButtonTint(_startButtonImage, showStart, overStart, ButtonColor, ButtonHoverColor);
-            UpdateButtonTint(_resultButtonImage, showResult, overRestart, ButtonColor, ButtonHoverColor);
-            UpdateButtonTint(_resultMenuButtonImage, showResult, overMenu, ButtonColor, ButtonHoverColor);
+            var overStart = showStart && IsPointerOver(startButton);
+            var overRestart = showResult && IsPointerOver(restartButton);
+            var overMenu = showResult && IsPointerOver(menuButton);
+
+            UpdateButtonTint(startButton, showStart, overStart);
+            UpdateButtonTint(restartButton, showResult, overRestart);
+            UpdateButtonTint(menuButton, showResult, overMenu);
 
             var shownAt = showResult ? _resultShownAt : _startShownAt;
             if (UnityEngine.Time.unscaledTime - shownAt < ConfirmGuardSeconds)
@@ -331,6 +269,12 @@ namespace Hunter.Presentation.UI
                    RectTransformUtility.RectangleContainsScreenPoint(rect, mouse.position.ReadValue(), null);
         }
 
+        /// <summary>Курсор внутри кнопки экрана; отсутствующая кнопка не перехватывает клик.</summary>
+        private static bool IsPointerOver(HuntButtonView button)
+        {
+            return button != null && IsPointerOver(button.Rect);
+        }
+
         /// <summary>Space и Enter подтверждают экран без мыши.</summary>
         private static bool IsKeyboardConfirmPressed()
         {
@@ -340,22 +284,17 @@ namespace Hunter.Presentation.UI
         }
 
         /// <summary>Подсветка кнопки без uGUI-событий: цвет меняется по положению курсора.</summary>
-        private static void UpdateButtonTint(
-            Image image,
-            bool visible,
-            bool hovered,
-            Color normalColor,
-            Color hoveredColor)
+        private static void UpdateButtonTint(HuntButtonView button, bool visible, bool hovered)
         {
-            if (image == null)
+            if (button == null || button.Image == null)
             {
                 return;
             }
 
-            var color = visible && hovered ? hoveredColor : normalColor;
-            if (image.color != color)
+            var color = visible && hovered ? button.HoverColor : button.NormalColor;
+            if (button.Image.color != color)
             {
-                image.color = color;
+                button.Image.color = color;
             }
         }
 
@@ -370,19 +309,25 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var hovered = -1;
-            for (var index = 0; index < _upgradeCardRects.Length; index++)
+            var cards = _upgradeView != null ? _upgradeView.Cards : null;
+            if (cards == null)
             {
-                if (IsPointerOver(_upgradeCardRects[index]))
+                return;
+            }
+
+            var hovered = -1;
+            for (var index = 0; index < cards.Length; index++)
+            {
+                if (cards[index] != null && IsPointerOver(cards[index].Rect))
                 {
                     hovered = index;
                     break;
                 }
             }
 
-            for (var index = 0; index < _upgradeCardImages.Length; index++)
+            for (var index = 0; index < cards.Length; index++)
             {
-                UpdateCardTint(_upgradeCardImages[index], index == hovered);
+                UpdateCardTint(cards[index], index == hovered);
             }
 
             if (UnityEngine.Time.unscaledTime - _upgradeShownAt < ConfirmGuardSeconds)
@@ -427,11 +372,14 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var overStay = IsPointerOver(_stayButtonRect);
-            var overExit = IsPointerOver(_exitButtonRect);
+            var stayButton = _decisionView != null ? _decisionView.StayButton : null;
+            var exitButton = _decisionView != null ? _decisionView.ExitButton : null;
 
-            UpdateButtonTint(_stayButtonImage, true, overStay, StayButtonColor, StayButtonHoverColor);
-            UpdateButtonTint(_exitButtonImage, true, overExit, ExitButtonColor, ExitButtonHoverColor);
+            var overStay = IsPointerOver(stayButton);
+            var overExit = IsPointerOver(exitButton);
+
+            UpdateButtonTint(stayButton, true, overStay);
+            UpdateButtonTint(exitButton, true, overExit);
 
             if (UnityEngine.Time.unscaledTime - _decisionShownAt < ConfirmGuardSeconds)
             {
@@ -463,28 +411,33 @@ namespace Hunter.Presentation.UI
         }
 
         /// <summary>Подсветка карточки улучшения при наведении.</summary>
-        private static void UpdateCardTint(Image image, bool hovered)
+        private static void UpdateCardTint(HuntUpgradeCardView card, bool hovered)
         {
-            if (image == null)
+            if (card == null || card.Background == null)
             {
                 return;
             }
 
-            var color = hovered ? UpgradeCardHoverColor : UpgradeCardColor;
-            if (image.color != color)
+            var color = hovered ? card.HoverColor : card.NormalColor;
+            if (card.Background.color != color)
             {
-                image.color = color;
+                card.Background.color = color;
             }
         }
 
         /// <summary>Показывает выбранные варианты и номер будущей волны.</summary>
         private void UpdateUpgradePanel(HuntState hunt)
         {
-            if (_upgradeHint != null)
+            if (_upgradeView == null)
+            {
+                return;
+            }
+
+            if (_upgradeView.Hint != null)
             {
                 // При отладочном старте экранов несколько: показываем прогресс выбора
                 // и общее число улучшений за пропущенные волны.
-                _upgradeHint.text = hunt.UpgradeScreensLeft > 0
+                _upgradeView.Hint.text = hunt.UpgradeScreensLeft > 0
                     ? string.Format(
                         UpgradeDebugHintFormat,
                         hunt.UpgradeScreenWave,
@@ -514,18 +467,28 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            for (var index = 0; index < _upgradeCardTitles.Length; index++)
+            var cards = _upgradeView.Cards;
+            if (cards == null)
             {
+                return;
+            }
+
+            for (var index = 0; index < cards.Length; index++)
+            {
+                var card = cards[index];
+                if (card == null)
+                {
+                    continue;
+                }
+
                 if (index < choices.Length)
                 {
                     var definition = UpgradeCatalog.Get(choices[index].Id);
-                    _upgradeCardTitles[index].text = definition.Title;
-                    _upgradeCardDescriptions[index].text = definition.Description;
+                    card.SetContent(definition.Title, definition.Description, index + 1);
                 }
                 else
                 {
-                    _upgradeCardTitles[index].text = string.Empty;
-                    _upgradeCardDescriptions[index].text = string.Empty;
+                    card.Clear();
                 }
             }
 
@@ -536,79 +499,16 @@ namespace Hunter.Presentation.UI
         /// <summary>Показывает, какая волна пройдена.</summary>
         private void UpdateDecisionPanel(HuntState hunt)
         {
-            if (_decisionHint == null)
+            if (_decisionView == null || _decisionView.Hint == null)
             {
                 return;
             }
 
             var value = string.Format(DecisionHintFormat, hunt.WaveNumber, hunt.TotalWaves);
-            if (_decisionHint.text != value)
+            if (_decisionView.Hint.text != value)
             {
-                _decisionHint.text = value;
+                _decisionView.Hint.text = value;
             }
-        }
-
-        /// <summary>
-        /// Собирает отладочную строку стартового экрана: номер волны и две кнопки.
-        /// Вызывается только в редакторе и development-сборках.
-        /// </summary>
-        private void BuildDebugWaveRow(Font font, RectTransform panel)
-        {
-            var rowRect = CreateRect(DebugWaveRowName, panel);
-            rowRect.anchorMin = new Vector2(0.22f, 0.03f);
-            rowRect.anchorMax = new Vector2(0.78f, 0.12f);
-            rowRect.offsetMin = Vector2.zero;
-            rowRect.offsetMax = Vector2.zero;
-
-            _debugWaveText = CreateText(
-                DebugWaveLabelObjectName,
-                rowRect,
-                font,
-                string.Empty,
-                DebugWaveFontSize,
-                new Vector2(0.18f, 0f),
-                new Vector2(0.82f, 1f));
-
-            _debugWaveMinusImage = CreateDebugWaveButton(
-                font,
-                rowRect,
-                DebugWaveMinusObjectName,
-                DebugWaveMinusLabel,
-                new Vector2(0f, 0f),
-                new Vector2(0.15f, 1f),
-                out _debugWaveMinusRect);
-
-            _debugWavePlusImage = CreateDebugWaveButton(
-                font,
-                rowRect,
-                DebugWavePlusObjectName,
-                DebugWavePlusLabel,
-                new Vector2(0.85f, 0f),
-                new Vector2(1f, 1f),
-                out _debugWavePlusRect);
-        }
-
-        /// <summary>Кнопка отладочного переключателя волны.</summary>
-        private static Image CreateDebugWaveButton(
-            Font font,
-            RectTransform parent,
-            string name,
-            string label,
-            Vector2 anchorMin,
-            Vector2 anchorMax,
-            out RectTransform rect)
-        {
-            rect = CreateRect(name, parent);
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = DebugWaveButtonColor;
-
-            CreateText("Label", rect, font, label, DebugWaveButtonFontSize, Vector2.zero, Vector2.one);
-            return image;
         }
 
         /// <summary>
@@ -617,7 +517,10 @@ namespace Hunter.Presentation.UI
         /// </summary>
         private void UpdateDebugWaveLabel(HuntState hunt)
         {
-            if (_debugWaveText == null || _huntQuery.IsEmptyIgnoreFilter)
+            if (!IsDebugWaveAvailable() ||
+                _startView == null ||
+                _startView.DebugWaveLabel == null ||
+                _huntQuery.IsEmptyIgnoreFilter)
             {
                 return;
             }
@@ -630,9 +533,9 @@ namespace Hunter.Presentation.UI
             wave = Mathf.Clamp(wave, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
 
             var value = string.Format(DebugWaveLabelFormat, wave, hunt.TotalWaves, wave - HuntDefaults.FirstWaveNumber);
-            if (_debugWaveText.text != value)
+            if (_startView.DebugWaveLabel.text != value)
             {
-                _debugWaveText.text = value;
+                _startView.DebugWaveLabel.text = value;
             }
 
             // Состояние пишется один раз: по этой строке отладочный старт проверяется в development-сборке.
@@ -651,15 +554,19 @@ namespace Hunter.Presentation.UI
         /// <summary>Клик по кнопкам «−» и «+» меняет волну отладочного старта.</summary>
         private void HandleDebugWaveInput(bool showStart)
         {
-            if (!showStart || _debugWaveMinusRect == null || _debugWavePlusRect == null)
+            if (!showStart ||
+                !IsDebugWaveAvailable() ||
+                _startView == null ||
+                _startView.DebugWaveMinus == null ||
+                _startView.DebugWavePlus == null)
             {
                 return;
             }
 
-            var overMinus = IsPointerOver(_debugWaveMinusRect);
-            var overPlus = IsPointerOver(_debugWavePlusRect);
-            UpdateButtonTint(_debugWaveMinusImage, true, overMinus, DebugWaveButtonColor, DebugWaveButtonHoverColor);
-            UpdateButtonTint(_debugWavePlusImage, true, overPlus, DebugWaveButtonColor, DebugWaveButtonHoverColor);
+            var overMinus = IsPointerOver(_startView.DebugWaveMinus);
+            var overPlus = IsPointerOver(_startView.DebugWavePlus);
+            UpdateButtonTint(_startView.DebugWaveMinus, true, overMinus);
+            UpdateButtonTint(_startView.DebugWavePlus, true, overPlus);
 
             if (UnityEngine.Time.unscaledTime - _startShownAt < ConfirmGuardSeconds)
             {
@@ -679,6 +586,12 @@ namespace Hunter.Presentation.UI
             {
                 ChangeDebugWave(1);
             }
+        }
+
+        /// <summary>Отладочная строка и компонент DebugStartWave есть только в редакторе и development-сборке.</summary>
+        private static bool IsDebugWaveAvailable()
+        {
+            return Application.isEditor || Debug.isDebugBuild;
         }
 
         /// <summary>Записывает выбранную волну в компонент отладочного старта.</summary>
@@ -902,17 +815,17 @@ namespace Hunter.Presentation.UI
         /// <summary>Возвращает RectTransform кнопки активного экрана.</summary>
         private RectTransform GetVisibleButtonRect()
         {
-            var panel = _startPanel != null && _startPanel.activeSelf
-                ? _startPanel
-                : _resultPanel != null && _resultPanel.activeSelf ? _resultPanel : null;
-
-            if (panel == null)
+            if (_startPanel != null && _startPanel.activeSelf && _startView != null && _startView.StartButton != null)
             {
-                return null;
+                return _startView.StartButton.Rect;
             }
 
-            var button = panel.GetComponentInChildren<Button>();
-            return button != null ? button.transform as RectTransform : null;
+            if (_resultPanel != null && _resultPanel.activeSelf && _resultView != null && _resultView.RestartButton != null)
+            {
+                return _resultView.RestartButton.Rect;
+            }
+
+            return null;
         }
 
         private void SetPanelsVisible(bool showStart, bool showResult, bool showUpgrade, bool showDecision)
@@ -958,9 +871,14 @@ namespace Hunter.Presentation.UI
 
         private void UpdateResult(HuntState hunt)
         {
-            if (_resultTitle != null)
+            if (_resultView == null)
             {
-                _resultTitle.text = hunt.Phase switch
+                return;
+            }
+
+            if (_resultView.Title != null)
+            {
+                _resultView.Title.text = hunt.Phase switch
                 {
                     HuntPhase.Victory => VictoryTitle,
                     HuntPhase.Defeat => DefeatTitle,
@@ -968,21 +886,21 @@ namespace Hunter.Presentation.UI
                 };
             }
 
-            if (_resultSubtitle != null)
+            if (_resultView.Subtitle != null)
             {
                 // При поражении текущая волна не пройдена, в остальных фазах WaveNumber уже засчитан.
                 var completedWaves = hunt.Phase == HuntPhase.Defeat ? hunt.WaveNumber - 1 : hunt.WaveNumber;
                 completedWaves = Mathf.Clamp(completedWaves, 0, hunt.TotalWaves);
-                _resultSubtitle.text = string.Format(ResultWavesFormat, completedWaves, hunt.TotalWaves);
+                _resultView.Subtitle.text = string.Format(ResultWavesFormat, completedWaves, hunt.TotalWaves);
             }
 
-            if (_resultResources == null)
+            if (_resultView.Resources == null)
             {
                 return;
             }
 
             var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            _resultResources.text = string.Format(ResultResourcesFormat, resources);
+            _resultView.Resources.text = string.Format(ResultResourcesFormat, resources);
         }
 
         /// <summary>Обработчик кнопки стартового экрана.</summary>
@@ -1092,32 +1010,21 @@ namespace Hunter.Presentation.UI
             _resultPanel = null;
             _upgradePanel = null;
             _decisionPanel = null;
-            _resultTitle = null;
-            _resultSubtitle = null;
-            _resultResources = null;
-            _upgradeHint = null;
+            _startView = null;
+            _resultView = null;
+            _upgradeView = null;
+            _decisionView = null;
             _statusText = null;
-            _decisionHint = null;
-            _startButtonImage = null;
-            _resultButtonImage = null;
-            _resultMenuButtonImage = null;
-            _stayButtonImage = null;
-            _exitButtonImage = null;
-            _startButtonRect = null;
-            _resultButtonRect = null;
-            _resultMenuButtonRect = null;
-            _stayButtonRect = null;
-            _exitButtonRect = null;
-            _debugWaveText = null;
-            _debugWaveMinusImage = null;
-            _debugWavePlusImage = null;
-            _debugWaveMinusRect = null;
-            _debugWavePlusRect = null;
         }
 
         private void BuildUi()
         {
-            var font = LoadFont();
+            if (_registry == null)
+            {
+                Debug.LogError(MissingRegistryMessage);
+                _uiUnavailable = true;
+                return;
+            }
 
             // Новая сцена — новая диагностика: прошлые флаги относятся к уничтоженному UI.
             _diagnosticsLogged = false;
@@ -1137,381 +1044,117 @@ namespace Hunter.Presentation.UI
 
             EnsureEventSystem();
 
-            _startPanel = CreatePanel(
-                StartPanelName,
-                font,
-                StartTitle,
-                StartHint,
-                StartButtonLabel,
-                string.Empty,
-                out _,
-                out _,
-                out _,
-                out _,
-                out _);
+            _startPanel = InstantiateScreen(_registry.StartScreen, StartScreenLabel);
+            _resultPanel = InstantiateScreen(_registry.ResultScreen, ResultScreenLabel);
+            _upgradePanel = InstantiateScreen(_registry.UpgradeScreen, UpgradeScreenLabel);
+            _decisionPanel = InstantiateScreen(_registry.DecisionScreen, DecisionScreenLabel);
+            _statusText = InstantiateStatus(_registry.Status);
 
-            _startPanel.GetComponentInChildren<Button>().onClick.AddListener(OnStartButtonClicked);
-            BindButton(_startPanel, PrimaryButtonObjectName, out _startButtonImage, out _startButtonRect);
+            _startView = BindView<HuntStartScreenView>(_startPanel);
+            _resultView = BindView<HuntResultScreenView>(_resultPanel);
+            _upgradeView = BindView<HuntUpgradeScreenView>(_upgradePanel);
+            _decisionView = BindView<HuntDecisionScreenView>(_decisionPanel);
 
-            // Отладочный переключатель волны нужен только там, где есть development-инструменты.
-            if (Application.isEditor || Debug.isDebugBuild)
+            BindButtons();
+
+            if (_startPanel != null)
             {
-                BuildDebugWaveRow(font, (RectTransform)_startPanel.transform);
+                _startPanel.SetActive(true);
             }
 
-            _resultPanel = CreatePanel(
-                ResultPanelName,
-                font,
-                string.Empty,
-                string.Empty,
-                RestartButtonLabel,
-                MenuButtonLabel,
-                out _resultTitle,
-                out _resultSubtitle,
-                out _resultResources,
-                out _,
-                out _);
+            if (_resultPanel != null)
+            {
+                _resultPanel.SetActive(false);
+            }
 
-            BindButton(_resultPanel, PrimaryButtonObjectName, out _resultButtonImage, out _resultButtonRect);
-            BindButton(_resultPanel, SecondaryButtonObjectName, out _resultMenuButtonImage, out _resultMenuButtonRect);
-            _resultButtonRect.GetComponent<Button>().onClick.AddListener(OnRestartButtonClicked);
-            _resultMenuButtonRect.GetComponent<Button>().onClick.AddListener(OnMenuButtonClicked);
+            if (_upgradePanel != null)
+            {
+                _upgradePanel.SetActive(false);
+            }
 
-            _upgradePanel = BuildUpgradePanel(font);
-            _upgradePanel.SetActive(false);
-            _decisionPanel = BuildDecisionPanel(font);
-            _decisionPanel.SetActive(false);
-            _statusText = CreateStatusText(font);
+            if (_decisionPanel != null)
+            {
+                _decisionPanel.SetActive(false);
+            }
 
-            _startPanel.SetActive(true);
-            _resultPanel.SetActive(false);
+            // Отладочная строка лежит в prefab-е, но в релизной сборке не нужна.
+            if (_startView != null && _startView.DebugWaveRow != null)
+            {
+                _startView.DebugWaveRow.SetActive(IsDebugWaveAvailable());
+            }
+
             _startShownAt = UnityEngine.Time.unscaledTime;
         }
 
-        /// <summary>Собирает панель выбора улучшения с тремя карточками.</summary>
-        private GameObject BuildUpgradePanel(Font font)
+        /// <summary>Создаёт экран из prefab-а и возвращает его корневой объект.</summary>
+        private GameObject InstantiateScreen(GameObject prefab, string label)
         {
-            var panelRect = CreateRect(UpgradePanelName, _canvasObject.transform);
-            Stretch(panelRect);
-
-            var background = panelRect.gameObject.AddComponent<Image>();
-            background.color = OverlayColor;
-
-            CreateText(
-                UpgradeTitleObjectName,
-                panelRect,
-                font,
-                UpgradeTitle,
-                UpgradeTitleFontSize,
-                new Vector2(0.1f, 0.8f),
-                new Vector2(0.9f, 0.92f));
-
-            _upgradeHint = CreateText(
-                UpgradeHintObjectName,
-                panelRect,
-                font,
-                string.Empty,
-                UpgradeHintFontSize,
-                new Vector2(0.1f, 0.72f),
-                new Vector2(0.9f, 0.8f));
-
-            for (var index = 0; index < UpgradeRuleDefaults.ChoiceCount; index++)
+            if (prefab == null)
             {
-                BuildUpgradeCard(font, panelRect, index);
+                Debug.LogError(string.Format(MissingScreenPrefabFormat, label));
+                return null;
             }
 
-            return panelRect.gameObject;
+            return Object.Instantiate(prefab, _canvasObject.transform, false);
         }
 
-        /// <summary>Собирает экран решения между волнами: заголовок, подпись и две кнопки.</summary>
-        private GameObject BuildDecisionPanel(Font font)
+        /// <summary>Создаёт статусную строку и возвращает её текст.</summary>
+        private Text InstantiateStatus(GameObject prefab)
         {
-            var panelRect = CreateRect(DecisionPanelName, _canvasObject.transform);
-            Stretch(panelRect);
-
-            var background = panelRect.gameObject.AddComponent<Image>();
-            background.color = OverlayColor;
-
-            CreateText(
-                DecisionTitleObjectName,
-                panelRect,
-                font,
-                DecisionTitle,
-                DecisionTitleFontSize,
-                new Vector2(0.1f, 0.62f),
-                new Vector2(0.9f, 0.8f));
-
-            _decisionHint = CreateText(
-                DecisionHintObjectName,
-                panelRect,
-                font,
-                string.Empty,
-                DecisionHintFontSize,
-                new Vector2(0.1f, 0.54f),
-                new Vector2(0.9f, 0.62f));
-
-            _stayButtonImage = CreateDecisionButton(
-                font,
-                panelRect,
-                StayButtonName,
-                StayButtonLabel,
-                new Vector2(0.26f, 0.34f),
-                new Vector2(0.47f, 0.46f),
-                StayButtonColor,
-                out _stayButtonRect);
-
-            _exitButtonImage = CreateDecisionButton(
-                font,
-                panelRect,
-                ExitButtonName,
-                ExitButtonLabel,
-                new Vector2(0.53f, 0.34f),
-                new Vector2(0.74f, 0.46f),
-                ExitButtonColor,
-                out _exitButtonRect);
-
-            return panelRect.gameObject;
-        }
-
-        /// <summary>Создаёт кнопку экрана решения и кеширует её картинку и прямоугольник.</summary>
-        private static Image CreateDecisionButton(
-            Font font,
-            RectTransform parent,
-            string name,
-            string label,
-            Vector2 anchorMin,
-            Vector2 anchorMax,
-            Color color,
-            out RectTransform rect)
-        {
-            rect = CreateRect(name, parent);
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = color;
-
-            CreateText("Label", rect, font, label, DecisionButtonFontSize, Vector2.zero, Vector2.one);
-            return image;
-        }
-
-        /// <summary>Создаёт одну карточку улучшения и кеширует её части для кликов и подсветки.</summary>
-        private void BuildUpgradeCard(Font font, RectTransform parent, int index)
-        {
-            var cardRect = CreateRect(UpgradeCardNamePrefix + (index + 1), parent);
-            cardRect.anchorMin = new Vector2(0.5f, 0.5f);
-            cardRect.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRect.pivot = new Vector2(0.5f, 0.5f);
-            cardRect.sizeDelta = new Vector2(UpgradeCardWidth, UpgradeCardHeight);
-
-            var offset = (index - (UpgradeRuleDefaults.ChoiceCount - 1) * 0.5f) *
-                         (UpgradeCardWidth + UpgradeCardGap);
-            cardRect.anchoredPosition = new Vector2(offset, UpgradeCardOffsetY);
-
-            var image = cardRect.gameObject.AddComponent<Image>();
-            image.color = UpgradeCardColor;
-
-            _upgradeCardRects[index] = cardRect;
-            _upgradeCardImages[index] = image;
-
-            _upgradeCardTitles[index] = CreateText(
-                UpgradeCardTitleObjectName,
-                cardRect,
-                font,
-                string.Empty,
-                UpgradeCardTitleFontSize,
-                new Vector2(0.06f, 0.68f),
-                new Vector2(0.94f, 0.93f));
-
-            _upgradeCardDescriptions[index] = CreateText(
-                UpgradeCardDescriptionObjectName,
-                cardRect,
-                font,
-                string.Empty,
-                UpgradeCardDescriptionFontSize,
-                new Vector2(0.08f, 0.22f),
-                new Vector2(0.92f, 0.68f));
-
-            CreateText(
-                UpgradeCardHotkeyObjectName,
-                cardRect,
-                font,
-                (index + 1).ToString(),
-                UpgradeCardHotkeyFontSize,
-                new Vector2(0.42f, 0.04f),
-                new Vector2(0.58f, 0.16f));
-        }
-
-        /// <summary>Создаёт строку статуса в правом верхнем углу; видимостью управляет UpdateStatus.</summary>
-        private Text CreateStatusText(Font font)
-        {
-            var rect = CreateRect(StatusObjectName, _canvasObject.transform);
-            rect.anchorMin = Vector2.one;
-            rect.anchorMax = Vector2.one;
-            rect.pivot = Vector2.one;
-            rect.anchoredPosition = new Vector2(-StatusMargin, -StatusMargin);
-            rect.sizeDelta = new Vector2(StatusWidth, StatusHeight);
-
-            var text = rect.gameObject.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = Mathf.RoundToInt(StatusFontSize);
-            text.text = string.Empty;
-            text.alignment = TextAnchor.MiddleRight;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            text.enabled = false;
-            return text;
-        }
-
-        /// <summary>Кеширует картинку и прямоугольник кнопки панели для подсветки и попадания клика.</summary>
-        private static void BindButton(GameObject panel, string buttonObjectName, out Image image, out RectTransform rect)
-        {
-            var buttonTransform = panel != null ? panel.transform.Find(buttonObjectName) : null;
-            var button = buttonTransform != null ? buttonTransform.GetComponent<Button>() : null;
-            rect = button != null ? button.transform as RectTransform : null;
-            image = button != null ? button.targetGraphic as Image : null;
-
-            if (image == null && button != null)
+            if (prefab == null)
             {
-                image = button.GetComponent<Image>();
-            }
-        }
-
-        /// <summary>
-        /// Собирает полноэкранную панель: заголовок, подпись, строка ресурсов и одна или две кнопки.
-        /// Вторая кнопка нужна итоговому экрану: «Заново» и «Выйти в меню».
-        /// </summary>
-        private GameObject CreatePanel(
-            string name,
-            Font font,
-            string title,
-            string subtitle,
-            string buttonLabel,
-            string secondaryButtonLabel,
-            out Text titleText,
-            out Text subtitleText,
-            out Text resourcesText,
-            out Text buttonText,
-            out Text secondaryButtonText)
-        {
-            var panelRect = CreateRect(name, _canvasObject.transform);
-            Stretch(panelRect);
-
-            var background = panelRect.gameObject.AddComponent<Image>();
-            background.color = OverlayColor;
-
-            titleText = CreateText("Title", panelRect, font, title, TitleFontSize, new Vector2(0.1f, 0.62f), new Vector2(0.9f, 0.82f));
-            subtitleText = CreateText("Subtitle", panelRect, font, subtitle, SubtitleFontSize, new Vector2(0.1f, 0.5f), new Vector2(0.9f, 0.62f));
-            resourcesText = CreateText("Resources", panelRect, font, string.Empty, ResourcesFontSize, new Vector2(0.1f, 0.4f), new Vector2(0.9f, 0.5f));
-
-            var hasSecondary = !string.IsNullOrEmpty(secondaryButtonLabel);
-            buttonText = CreatePanelButton(
-                font,
-                panelRect,
-                PrimaryButtonObjectName,
-                buttonLabel,
-                hasSecondary ? TwoButtonLeftMin : SingleButtonMin,
-                hasSecondary ? TwoButtonLeftMax : SingleButtonMax);
-
-            secondaryButtonText = null;
-            if (hasSecondary)
-            {
-                secondaryButtonText = CreatePanelButton(
-                    font,
-                    panelRect,
-                    SecondaryButtonObjectName,
-                    secondaryButtonLabel,
-                    TwoButtonRightMin,
-                    TwoButtonRightMax);
+                Debug.LogError(string.Format(MissingScreenPrefabFormat, StatusScreenLabel));
+                return null;
             }
 
-            return panelRect.gameObject;
-        }
-
-        /// <summary>Создаёт кнопку панели с подписью и возвращает её текст.</summary>
-        private static Text CreatePanelButton(
-            Font font,
-            RectTransform panelRect,
-            string name,
-            string label,
-            Vector2 anchorMin,
-            Vector2 anchorMax)
-        {
-            var buttonRect = CreateRect(name, panelRect);
-            buttonRect.anchorMin = anchorMin;
-            buttonRect.anchorMax = anchorMax;
-            buttonRect.offsetMin = Vector2.zero;
-            buttonRect.offsetMax = Vector2.zero;
-
-            var buttonImage = buttonRect.gameObject.AddComponent<Image>();
-            buttonImage.color = ButtonColor;
-
-            var button = buttonRect.gameObject.AddComponent<Button>();
-            button.targetGraphic = buttonImage;
-
-            return CreateText("Label", buttonRect, font, label, ButtonFontSize, Vector2.zero, Vector2.one);
-        }
-
-        private static Text CreateText(
-            string name,
-            RectTransform parent,
-            Font font,
-            string value,
-            float fontSize,
-            Vector2 anchorMin,
-            Vector2 anchorMax)
-        {
-            var rect = CreateRect(name, parent);
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            var text = rect.gameObject.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = Mathf.RoundToInt(fontSize);
-            text.text = value;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        private static RectTransform CreateRect(string name, Transform parent)
-        {
-            var gameObject = new GameObject(name, typeof(RectTransform));
-            var rect = gameObject.GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            return rect;
-        }
-
-        private static void Stretch(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        private static Font LoadFont()
-        {
-            var font = Resources.GetBuiltinResource<Font>(FontResourceName);
-            if (font != null)
+            var instance = Object.Instantiate(prefab, _canvasObject.transform, false);
+            var view = instance.GetComponent<HuntStatusView>();
+            if (view == null)
             {
-                return font;
+                Debug.LogError(string.Format(MissingViewComponentFormat, instance.name, nameof(HuntStatusView)));
+                return null;
             }
 
-            font = Resources.GetBuiltinResource<Font>(FallbackFontResourceName);
-            if (font == null)
+            return view.Text;
+        }
+
+        /// <summary>Берёт компонент представления с корня экрана.</summary>
+        private static T BindView<T>(GameObject panel) where T : Component
+        {
+            if (panel == null)
             {
-                Debug.LogError(MissingFontMessage);
+                return null;
             }
 
-            return font;
+            var view = panel.GetComponent<T>();
+            if (view == null)
+            {
+                Debug.LogError(string.Format(MissingViewComponentFormat, panel.name, typeof(T).Name));
+            }
+
+            return view;
+        }
+
+        /// <summary>Подписывает кнопки prefab-ов на обработчики экранов.</summary>
+        private void BindButtons()
+        {
+            var startButton = _startView != null ? _startView.StartButton : null;
+            if (startButton != null && startButton.Button != null)
+            {
+                startButton.Button.onClick.AddListener(OnStartButtonClicked);
+            }
+
+            var restartButton = _resultView != null ? _resultView.RestartButton : null;
+            if (restartButton != null && restartButton.Button != null)
+            {
+                restartButton.Button.onClick.AddListener(OnRestartButtonClicked);
+            }
+
+            var menuButton = _resultView != null ? _resultView.MenuButton : null;
+            if (menuButton != null && menuButton.Button != null)
+            {
+                menuButton.Button.onClick.AddListener(OnMenuButtonClicked);
+            }
         }
 
         /// <summary>

@@ -773,6 +773,36 @@ Build Finished, Result: Success.
 
 ---
 
+## M6.9. Окна охоты в префабах
+
+**Статус:** завершён.
+
+### Что сделано
+
+- Вёрстка всех окон охоты перенесена из рантайм-сборки в префабы `Assets/Hunter/Prefabs/UI/Gameplay/`: `HuntStartScreen`, `HuntResultScreen`, `HuntUpgradeScreen`, `HuntUpgradeCard`, `HuntDecisionScreen`, `HuntStatus`.
+- Карточка улучшения — отдельный prefab; в `HuntUpgradeScreen` она вложена тремя prefab-инстансами `UpgradeCard1..3`, поэтому правка карточки применяется сразу ко всем слотам.
+- Добавлены компоненты представлений в `Assets/Hunter/Scripts/Presentation/UI/Screens/`: `HuntStartScreenView`, `HuntResultScreenView`, `HuntUpgradeScreenView`, `HuntUpgradeCardView`, `HuntDecisionScreenView`, `HuntStatusView`, `HuntButtonView`. Они хранят `[SerializeField]`-ссылки на тексты, кнопки и карточки.
+- Новый `HuntScreenPrefabRegistry` (`Assets/Hunter/Config/HuntScreenPrefabRegistry.asset`) передаёт системе ссылки на префабы через `PresentationBootstrap`; сцена `Gameplay` хранит только ссылку на реестр.
+- `HuntScreenSystem` создаёт канвас и `EventSystem`, инстанцирует префабы и обновляет тексты; поиск объектов по именам и программная сборка панелей удалены.
+- Отладочная строка старта осталась в префабе и выключается в релизной сборке (`Application.isEditor || Debug.isDebugBuild`).
+- Спрайты окон добавлены в `Assets/Hunter/Images/UI/Gameplay` и назначены в префабах: фон, рамка и две кнопки; карточки улучшений используют общий фон.
+- Клики, подсветка при наведении, пауза `ConfirmGuardSeconds`, request-флаги `HuntState` и диагностика `[HuntUI]` не менялись.
+
+### Проверка
+
+- Компиляция: `completed, failed=false`.
+- EditMode: 49/49.
+- PlayMode: 21/21.
+- Play Mode вручную: стартовый экран, экран выбора улучшения (три карточки с названием, описанием и номером), экран решения между волнами и итоговый экран отображаются из префабов; статусная строка показывает «Волна N/M    Ресурсы: K». С новыми спрайтами видны фон, рамка и кнопки, ошибок в консоли нет.
+- Проверены ссылки реестра, компоненты-представления на корнях префабов и три вложенных prefab-инстанса карточки; ошибок и предупреждений в консоли нет.
+
+### Ограничения M6.9
+
+- Canvas и `EventSystem` по-прежнему создаются в рантайме: в сцене их нет.
+- Автоматическая симуляция нажатия не доходит до Play Mode в редакторе (позиция курсора обновляется, `wasPressedThisFrame` — нет), поэтому клики проверены геометрией наведения и неизменной логикой обработки, как в M6.6.
+
+---
+
 ## Как проводится автоматическая проверка
 
 ### Постоянные тесты
