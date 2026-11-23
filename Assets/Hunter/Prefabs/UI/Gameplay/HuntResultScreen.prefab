@@ -11,6 +11,7 @@ GameObject:
   - component: {fileID: 8336526385886557926}
   - component: {fileID: 6794822738668175308}
   - component: {fileID: 4254820763427384881}
+  - component: {fileID: 820871177417589664}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -79,6 +80,20 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u0412\u044B\u0439\u0442\u0438 \u0432 \u043C\u0435\u043D\u044E"
+--- !u!114 &820871177417589664
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1504527867706942249}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2be3b616d6a5cc846a66704a7ec778f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.LocalizedText
+  _key: hunt.result.menu
+  _uppercase: 0
 --- !u!1 &2169246275904136446
 GameObject:
   m_ObjectHideFlags: 0
@@ -165,6 +180,7 @@ GameObject:
   - component: {fileID: 6856573273676466065}
   - component: {fileID: 1732663485435938305}
   - component: {fileID: 7563876347938560823}
+  - component: {fileID: 1429661229942302400}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -233,6 +249,20 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u0417\u0430\u043D\u043E\u0432\u043E"
+--- !u!114 &1429661229942302400
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2501040947037641155}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2be3b616d6a5cc846a66704a7ec778f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.LocalizedText
+  _key: hunt.result.restart
+  _uppercase: 0
 --- !u!1 &2984279136159318635
 GameObject:
   m_ObjectHideFlags: 0

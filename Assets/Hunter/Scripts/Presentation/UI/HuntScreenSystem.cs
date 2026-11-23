@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Localization;
 using Hunter.Gameplay.Components;
 using System.Collections.Generic;
 using Unity.Entities;
@@ -29,12 +30,13 @@ namespace Hunter.Presentation.UI
         private const string DecisionScreenLabel = "экран решения между волнами";
         private const string StatusScreenLabel = "статусная строка";
 
-        private const string VictoryTitle = "ПОБЕДА";
-        private const string DefeatTitle = "ПОРАЖЕНИЕ";
-        private const string ExitTitle = "ОХОТА ЗАВЕРШЕНА";
+        // Ключи файла переводов: сами тексты живут в Resources/translations.json.
+        private const string VictoryTitleKey = "hunt.result.victory";
+        private const string DefeatTitleKey = "hunt.result.defeat";
+        private const string ExitTitleKey = "hunt.result.exited";
+        private const string ResultResourcesKey = "hunt.result.resources";
+        private const string ResultWavesKey = "hunt.result.waves";
         private const string MainMenuMessage = "[HuntUI] кнопка: выйти в меню";
-        private const string ResultResourcesFormat = "Собрано ресурсов: {0}";
-        private const string ResultWavesFormat = "Пройдено волн: {0} из {1}";
         private const string MissingRegistryMessage =
             "HuntScreenSystem: не назначен HuntScreenPrefabRegistry, экраны охоты не будут показаны.";
         private const string MissingScreenPrefabFormat =
@@ -58,16 +60,16 @@ namespace Hunter.Presentation.UI
 
         private const string UpgradeSelectMessageFormat = "[HuntUI] улучшение: {0}";
         private const string UpgradeSelectFallbackFormat = "[HuntUI] улучшение: вариант {0}";
-        private const string UpgradeHintFormat = "Волна {0} из {1} · клик по карточке или клавиши 1–3";
-        private const string UpgradeDebugHintFormat = "Улучшение {0} из {1} · клик по карточке или клавиши 1–3";
-        private const string StatusFormat = "Волна {0}/{1}    Ресурсы: {2}";
+        private const string UpgradeHintKey = "hunt.upgrade.hint";
+        private const string UpgradeDebugHintKey = "hunt.upgrade.debug_hint";
+        private const string StatusKey = "hunt.status";
 
-        private const string DecisionHintFormat = "Волна {0} из {1} пройдена";
+        private const string DecisionHintKey = "hunt.decision.hint";
         private const string DecisionStayMessage = "[HuntUI] решение: остаться";
         private const string DecisionExitMessage = "[HuntUI] решение: выйти";
 
         // Отладочный старт с выбранной волны: есть только в редакторе и development-сборках.
-        private const string DebugWaveLabelFormat = "Отладочный старт: волна {0} из {1} · улучшений: {2}";
+        private const string DebugWaveLabelKey = "hunt.debug.start";
         private const string DebugWaveMessageFormat = "[HuntUI] отладочный старт: волна {0}";
         private const string DebugWaveAvailableFormat =
             "[HuntUI] отладочный старт: волна {0} из {1}, улучшений {2}, компонент={3}";
@@ -99,6 +101,9 @@ namespace Hunter.Presentation.UI
         private float _decisionShownAt;
         private bool _upgradePopulated;
         private int _populatedScreenWave = int.MinValue;
+        private string _populatedLanguage = string.Empty;
+        private HuntPhase _resultTitlePhase = (HuntPhase)(-1);
+        private string _resultTitleLanguage = string.Empty;
         private bool _diagnosticsLogged;
         private bool _uiUnavailable;
 
@@ -438,14 +443,16 @@ namespace Hunter.Presentation.UI
                 // При отладочном старте экранов несколько: показываем прогресс выбора
                 // и общее число улучшений за пропущенные волны.
                 _upgradeView.Hint.text = hunt.UpgradeScreensLeft > 0
-                    ? string.Format(
-                        UpgradeDebugHintFormat,
+                    ? LocalizationService.Format(
+                        UpgradeDebugHintKey,
                         hunt.UpgradeScreenWave,
                         hunt.UpgradeScreenWave + hunt.UpgradeScreensLeft - 1)
-                    : string.Format(UpgradeHintFormat, hunt.PendingWaveNumber, hunt.TotalWaves);
+                    : LocalizationService.Format(UpgradeHintKey, hunt.PendingWaveNumber, hunt.TotalWaves);
             }
 
-            if (_upgradePopulated && _populatedScreenWave == hunt.UpgradeScreenWave)
+            if (_upgradePopulated &&
+                _populatedScreenWave == hunt.UpgradeScreenWave &&
+                string.Equals(_populatedLanguage, LocalizationService.Language))
             {
                 return;
             }
@@ -484,7 +491,10 @@ namespace Hunter.Presentation.UI
                 if (index < choices.Length)
                 {
                     var definition = UpgradeCatalog.Get(choices[index].Id);
-                    card.SetContent(definition.Title, definition.Description, index + 1);
+                    card.SetContent(
+                        LocalizationService.Get(definition.TitleKey),
+                        LocalizationService.Get(definition.DescriptionKey),
+                        index + 1);
                 }
                 else
                 {
@@ -494,6 +504,7 @@ namespace Hunter.Presentation.UI
 
             _upgradePopulated = true;
             _populatedScreenWave = hunt.UpgradeScreenWave;
+            _populatedLanguage = LocalizationService.Language;
         }
 
         /// <summary>Показывает, какая волна пройдена.</summary>
@@ -504,7 +515,7 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var value = string.Format(DecisionHintFormat, hunt.WaveNumber, hunt.TotalWaves);
+            var value = LocalizationService.Format(DecisionHintKey, hunt.WaveNumber, hunt.TotalWaves);
             if (_decisionView.Hint.text != value)
             {
                 _decisionView.Hint.text = value;
@@ -532,7 +543,7 @@ namespace Hunter.Presentation.UI
                 : HuntDefaults.FirstWaveNumber;
             wave = Mathf.Clamp(wave, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
 
-            var value = string.Format(DebugWaveLabelFormat, wave, hunt.TotalWaves, wave - HuntDefaults.FirstWaveNumber);
+            var value = LocalizationService.Format(DebugWaveLabelKey, wave, hunt.TotalWaves, wave - HuntDefaults.FirstWaveNumber);
             if (_startView.DebugWaveLabel.text != value)
             {
                 _startView.DebugWaveLabel.text = value;
@@ -693,7 +704,7 @@ namespace Hunter.Presentation.UI
                 var choices = EntityManager.GetBuffer<UpgradeChoices>(huntEntity, true);
                 if (index < choices.Length)
                 {
-                    title = UpgradeCatalog.Get(choices[index].Id).Title;
+                    title = LocalizationService.Get(UpgradeCatalog.Get(choices[index].Id).TitleKey);
                 }
             }
 
@@ -730,7 +741,7 @@ namespace Hunter.Presentation.UI
                 ? hunt.PendingWaveNumber
                 : hunt.WaveNumber;
             var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            var value = string.Format(StatusFormat, wave, hunt.TotalWaves, resources);
+            var value = LocalizationService.Format(StatusKey, wave, hunt.TotalWaves, resources);
 
             if (_statusText.text != value)
             {
@@ -878,12 +889,22 @@ namespace Hunter.Presentation.UI
 
             if (_resultView.Title != null)
             {
-                _resultView.Title.text = hunt.Phase switch
+                // Заголовок зависит от фазы и языка; верхний регистр не пересчитываем каждый кадр.
+                if (_resultTitlePhase != hunt.Phase ||
+                    !string.Equals(_resultTitleLanguage, LocalizationService.Language))
                 {
-                    HuntPhase.Victory => VictoryTitle,
-                    HuntPhase.Defeat => DefeatTitle,
-                    _ => ExitTitle
-                };
+                    _resultTitlePhase = hunt.Phase;
+                    _resultTitleLanguage = LocalizationService.Language;
+
+                    // Заголовок итога набран прописными в обоих языках.
+                    var titleKey = hunt.Phase switch
+                    {
+                        HuntPhase.Victory => VictoryTitleKey,
+                        HuntPhase.Defeat => DefeatTitleKey,
+                        _ => ExitTitleKey
+                    };
+                    _resultView.Title.text = LocalizationService.Get(titleKey).ToUpperInvariant();
+                }
             }
 
             if (_resultView.Subtitle != null)
@@ -891,7 +912,7 @@ namespace Hunter.Presentation.UI
                 // При поражении текущая волна не пройдена, в остальных фазах WaveNumber уже засчитан.
                 var completedWaves = hunt.Phase == HuntPhase.Defeat ? hunt.WaveNumber - 1 : hunt.WaveNumber;
                 completedWaves = Mathf.Clamp(completedWaves, 0, hunt.TotalWaves);
-                _resultView.Subtitle.text = string.Format(ResultWavesFormat, completedWaves, hunt.TotalWaves);
+                _resultView.Subtitle.text = LocalizationService.Format(ResultWavesKey, completedWaves, hunt.TotalWaves);
             }
 
             if (_resultView.Resources == null)
@@ -900,7 +921,7 @@ namespace Hunter.Presentation.UI
             }
 
             var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            _resultView.Resources.text = string.Format(ResultResourcesFormat, resources);
+            _resultView.Resources.text = LocalizationService.Format(ResultResourcesKey, resources);
         }
 
         /// <summary>Обработчик кнопки стартового экрана.</summary>

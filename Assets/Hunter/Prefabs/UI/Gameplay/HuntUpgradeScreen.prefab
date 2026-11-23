@@ -90,6 +90,7 @@ GameObject:
   - component: {fileID: 6435657977154565750}
   - component: {fileID: 8514413434967894002}
   - component: {fileID: 4574735013286018974}
+  - component: {fileID: 2247419405763653679}
   m_Layer: 0
   m_Name: UpgradeTitle
   m_TagString: Untagged
@@ -158,6 +159,20 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u0412\u042B\u0411\u0415\u0420\u0418\u0422\u0415 \u0423\u041B\u0423\u0427\u0428\u0415\u041D\u0418\u0415"
+--- !u!114 &2247419405763653679
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1920958336381914777}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2be3b616d6a5cc846a66704a7ec778f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.LocalizedText
+  _key: hunt.upgrade.title
+  _uppercase: 1
 --- !u!1 &5009040862155245827
 GameObject:
   m_ObjectHideFlags: 0

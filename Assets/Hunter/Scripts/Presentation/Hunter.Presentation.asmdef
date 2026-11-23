@@ -9,7 +9,8 @@
         "Unity.InputSystem",
         "Unity.Mathematics",
         "Unity.Transforms",
-        "UnityEngine.UI"
+        "UnityEngine.UI",
+        "Zeph1rrGameBase"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

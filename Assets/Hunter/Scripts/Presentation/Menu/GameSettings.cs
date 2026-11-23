@@ -1,5 +1,8 @@
 using System.Collections.Generic;
+using System.IO;
+using Hunter.Core.Localization;
 using UnityEngine;
+using Zeph1rrGameBase.Scripts.Core.SaveLoadSystem;
 
 namespace Hunter.Presentation.Menu
 {
@@ -11,27 +14,17 @@ namespace Hunter.Presentation.Menu
         Fullscreen = 2
     }
 
-    /// <summary>Язык интерфейса. Пока только сохраняется: локализации в MVP нет.</summary>
-    public enum LanguageOption
-    {
-        Russian = 0,
-        English = 1
-    }
-
     /// <summary>
-    /// Пользовательские настройки игры: громкость и параметры окна.
-    /// Значения хранятся в PlayerPrefs, поэтому переживают перезапуск,
-    /// а статическое состояние доступно из любой сцены.
+    /// Пользовательские настройки игры: громкость, параметры окна и язык интерфейса.
+    /// Значения хранятся в файле Saves/settings.json через Zeph1rrGameBase, поэтому переживают
+    /// перезапуск, а статическое состояние доступно из любой сцены.
     /// </summary>
     public static class GameSettings
     {
-        private const string MasterVolumeKey = "hunter.settings.masterVolume";
-        private const string MusicVolumeKey = "hunter.settings.musicVolume";
-        private const string SfxVolumeKey = "hunter.settings.sfxVolume";
-        private const string ScreenModeKey = "hunter.settings.screenMode";
-        private const string ResolutionWidthKey = "hunter.settings.resolutionWidth";
-        private const string ResolutionHeightKey = "hunter.settings.resolutionHeight";
-        private const string LanguageKey = "hunter.settings.language";
+        private const string SaveDirectoryName = "Settings";
+        private const string SaveKey = "settings";
+        private const string ReadErrorMessage =
+            "GameSettings: не удалось прочитать файл настроек, используются значения по умолчанию.";
 
         /// <summary>Допустимый диапазон громкости: слайдеры тоже работают в нём.</summary>
         public const float MinVolume = 0f;
@@ -41,7 +34,6 @@ namespace Hunter.Presentation.Menu
         public const float DefaultMusicVolume = 0.8f;
         public const float DefaultSfxVolume = 1f;
         public const ScreenModeOption DefaultScreenMode = ScreenModeOption.Borderless;
-        public const LanguageOption DefaultLanguage = LanguageOption.Russian;
 
         /// <summary>
         /// Запасной список разрешений, если система не вернула ни одного:
@@ -56,6 +48,9 @@ namespace Hunter.Presentation.Menu
             new Vector2Int(3840, 2160)
         };
 
+        private static FileSaveLoadSystem _saveLoadSystem;
+        private static bool _saveRequested;
+
         public static float MasterVolume { get; private set; } = DefaultMasterVolume;
 
         public static float MusicVolume { get; private set; } = DefaultMusicVolume;
@@ -64,56 +59,72 @@ namespace Hunter.Presentation.Menu
 
         public static ScreenModeOption ScreenMode { get; private set; } = DefaultScreenMode;
 
-        public static LanguageOption Language { get; private set; } = DefaultLanguage;
+        /// <summary>Код языка интерфейса: «ru», «en» и другие из файла переводов.</summary>
+        public static string Language { get; private set; } = LocalizationService.FallbackLanguageCode;
 
-        /// <summary>В PlayerPrefs уже лежит разрешение: при запуске его нужно применить.</summary>
+        /// <summary>В сохранении уже лежит разрешение: при запуске его нужно применить.</summary>
         public static bool HasSavedDisplay { get; private set; }
 
         public static int ResolutionWidth { get; private set; }
 
         public static int ResolutionHeight { get; private set; }
 
-        /// <summary>Читает сохранённые значения и сразу применяет общую громкость.</summary>
+        /// <summary>Полный путь к файлу настроек — для диагностики и проверок.</summary>
+        public static string SaveFilePath => Path.Combine(SaveLoad.SaveDirectory, $"{SaveKey}.{SaveLoad.FileExtension}");
+
+        /// <summary>
+        /// Читает сохранённые значения, выбирает язык и сразу применяет общую громкость.
+        /// Язык по умолчанию — системный, если он есть в файле переводов, иначе английский.
+        /// </summary>
         public static void Load()
         {
-            MasterVolume = ClampVolume(PlayerPrefs.GetFloat(MasterVolumeKey, DefaultMasterVolume));
-            MusicVolume = ClampVolume(PlayerPrefs.GetFloat(MusicVolumeKey, DefaultMusicVolume));
-            SfxVolume = ClampVolume(PlayerPrefs.GetFloat(SfxVolumeKey, DefaultSfxVolume));
-            ScreenMode = (ScreenModeOption)PlayerPrefs.GetInt(ScreenModeKey, (int)DefaultScreenMode);
-            Language = (LanguageOption)PlayerPrefs.GetInt(LanguageKey, (int)DefaultLanguage);
-            HasSavedDisplay = PlayerPrefs.HasKey(ResolutionWidthKey) && PlayerPrefs.HasKey(ResolutionHeightKey);
-            ResolutionWidth = PlayerPrefs.GetInt(ResolutionWidthKey, 0);
-            ResolutionHeight = PlayerPrefs.GetInt(ResolutionHeightKey, 0);
+            var data = ReadData();
 
+            MasterVolume = ClampVolume(data.masterVolume);
+            MusicVolume = ClampVolume(data.musicVolume);
+            SfxVolume = ClampVolume(data.sfxVolume);
+            ScreenMode = IsKnownScreenMode(data.screenMode)
+                ? (ScreenModeOption)data.screenMode
+                : DefaultScreenMode;
+            ResolutionWidth = Mathf.Max(data.resolutionWidth, 0);
+            ResolutionHeight = Mathf.Max(data.resolutionHeight, 0);
+            HasSavedDisplay = ResolutionWidth > 0 && ResolutionHeight > 0;
+
+            Language = ResolveLanguage(data.languageCode);
+            LocalizationService.SetLanguage(Language);
+
+            _saveRequested = false;
             ApplyMasterVolume();
         }
 
         public static void SetMasterVolume(float value)
         {
             MasterVolume = ClampVolume(value);
-            PlayerPrefs.SetFloat(MasterVolumeKey, MasterVolume);
             ApplyMasterVolume();
+            _saveRequested = true;
         }
 
         public static void SetMusicVolume(float value)
         {
             // Музыки в MVP нет: значение только сохраняется для будущих источников звука.
             MusicVolume = ClampVolume(value);
-            PlayerPrefs.SetFloat(MusicVolumeKey, MusicVolume);
+            _saveRequested = true;
         }
 
         public static void SetSfxVolume(float value)
         {
             // Звуковых эффектов в MVP нет: значение только сохраняется.
             SfxVolume = ClampVolume(value);
-            PlayerPrefs.SetFloat(SfxVolumeKey, SfxVolume);
+            _saveRequested = true;
         }
 
-        public static void SetLanguage(LanguageOption language)
+        /// <summary>Переключает язык интерфейса и сохраняет выбор.</summary>
+        public static void SetLanguage(string languageCode)
         {
-            // Локализации в MVP нет: выбор запоминается, тексты не меняются.
-            Language = language;
-            PlayerPrefs.SetInt(LanguageKey, (int)language);
+            LocalizationService.SetLanguage(languageCode);
+            Language = LocalizationService.Language;
+            _saveRequested = true;
+            Flush();
         }
 
         /// <summary>Сохраняет режим и разрешение и сразу применяет их к окну.</summary>
@@ -124,14 +135,34 @@ namespace Hunter.Presentation.Menu
             ResolutionHeight = Mathf.Max(height, 0);
             HasSavedDisplay = ResolutionWidth > 0 && ResolutionHeight > 0;
 
-            PlayerPrefs.SetInt(ScreenModeKey, (int)ScreenMode);
-
             if (HasSavedDisplay)
             {
-                PlayerPrefs.SetInt(ResolutionWidthKey, ResolutionWidth);
-                PlayerPrefs.SetInt(ResolutionHeightKey, ResolutionHeight);
                 Screen.SetResolution(ResolutionWidth, ResolutionHeight, ToFullScreenMode(ScreenMode));
             }
+
+            _saveRequested = true;
+            Flush();
+        }
+
+        /// <summary>Записывает накопленные изменения в файл, если они есть.</summary>
+        public static void Flush()
+        {
+            if (!_saveRequested)
+            {
+                return;
+            }
+
+            _saveRequested = false;
+            SaveLoad.Save(SaveKey, new GameSettingsData
+            {
+                masterVolume = MasterVolume,
+                musicVolume = MusicVolume,
+                sfxVolume = SfxVolume,
+                screenMode = (int)ScreenMode,
+                resolutionWidth = HasSavedDisplay ? ResolutionWidth : 0,
+                resolutionHeight = HasSavedDisplay ? ResolutionHeight : 0,
+                languageCode = Language
+            });
         }
 
         /// <summary>Применяет сохранённое разрешение при запуске, если оно есть.</summary>
@@ -185,6 +216,59 @@ namespace Hunter.Presentation.Menu
             }
         }
 
+        /// <summary>Сохраняемые значения: файл, если он есть и разобрался, иначе значения по умолчанию.</summary>
+        private static GameSettingsData ReadData()
+        {
+            if (!File.Exists(SaveFilePath))
+            {
+                return CreateDefaultData();
+            }
+
+            try
+            {
+                return SaveLoad.Load(SaveKey, CreateDefaultData()) ?? CreateDefaultData();
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogError($"{ReadErrorMessage} {exception.Message}");
+                return CreateDefaultData();
+            }
+        }
+
+        private static GameSettingsData CreateDefaultData()
+        {
+            return new GameSettingsData
+            {
+                masterVolume = DefaultMasterVolume,
+                musicVolume = DefaultMusicVolume,
+                sfxVolume = DefaultSfxVolume,
+                screenMode = (int)DefaultScreenMode,
+                resolutionWidth = 0,
+                resolutionHeight = 0,
+                languageCode = string.Empty
+            };
+        }
+
+        /// <summary>Сохранённый язык, если он есть в файле переводов, иначе язык по умолчанию.</summary>
+        private static string ResolveLanguage(string savedCode)
+        {
+            var languages = LocalizationService.Languages;
+            for (var index = 0; index < languages.Count; index++)
+            {
+                if (string.Equals(languages[index].code, savedCode))
+                {
+                    return savedCode;
+                }
+            }
+
+            return LocalizationService.ResolveDefaultLanguage();
+        }
+
+        private static bool IsKnownScreenMode(int value)
+        {
+            return value >= (int)ScreenModeOption.Windowed && value <= (int)ScreenModeOption.Fullscreen;
+        }
+
         private static void ApplyMasterVolume()
         {
             AudioListener.volume = MasterVolume;
@@ -203,6 +287,34 @@ namespace Hunter.Presentation.Menu
             }
 
             resolutions.Add(resolution);
+        }
+
+        /// <summary>Система сохранения настроек: JSON-файл в persistentDataPath/Saves.</summary>
+        private static FileSaveLoadSystem SaveLoad
+        {
+            get
+            {
+                if (_saveLoadSystem == null)
+                {
+                    _saveLoadSystem = new JsonSaveLoadSystem(
+                        Path.Combine(Application.persistentDataPath, SaveDirectoryName));
+                    _saveLoadSystem.CreateSaveDirectory();
+                }
+
+                return _saveLoadSystem;
+            }
+        }
+
+        /// <summary>
+        /// Настройки читаются до загрузки первой сцены, чтобы язык и громкость
+        /// были верными уже на первом кадре. В проекте выключена доменная перезагрузка,
+        /// поэтому значения перечитываются в каждом Play Mode.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        private static void LoadOnStartup()
+        {
+            Load();
+            ApplySavedDisplay();
         }
     }
 }

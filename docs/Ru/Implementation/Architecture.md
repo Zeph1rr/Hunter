@@ -1,7 +1,7 @@
 # Архитектура
 
-Версия: v0.7  
-Обновлено: 15.11.2026
+Версия: v0.8  
+Обновлено: 22.11.2026
 
 ---
 
@@ -58,12 +58,12 @@ HudController (uGUI: здоровье игрока, способность, по
 
 | Сборка | Папка | Назначение | Зависимости |
 |---|---|---|---|
-| `Hunter.Core` | `Assets/Hunter/Scripts/Core` | Константы, enum-ы, чистые формулы | Нет |
+| `Hunter.Core` | `Assets/Hunter/Scripts/Core` | Константы, enum-ы, чистые формулы, разбор и выбор языка интерфейса | Нет |
 | `Hunter.Gameplay` | `Assets/Hunter/Scripts/Gameplay` | ECS-компоненты, системы, bootstrap | Core, Entities, Burst, Collections, Mathematics, Transforms |
-| `Hunter.Presentation` | `Assets/Hunter/Scripts/Presentation` | Ввод, view, HUD | Core, Gameplay, Entities, Input System, Mathematics, Transforms, uGUI |
-| `Hunter.Editor` | `Assets/Hunter/Scripts/Editor` | Только редактор: меню `Hunter/Build/Windows`, фильтр шума Unity AI | Нет |
-| `Hunter.Tests.EditMode` | `Assets/Hunter/Tests/EditMode` | EditMode-тесты формул и каталога, только Editor | Core, Gameplay, Test Runner |
-| `Hunter.Tests.PlayMode` | `Assets/Hunter/Tests/PlayMode` | PlayMode-тесты систем на изолированном `World` | Core, Gameplay, Entities, Burst, Collections, Mathematics, Transforms, Test Runner |
+| `Hunter.Presentation` | `Assets/Hunter/Scripts/Presentation` | Ввод, view, HUD, экраны, настройки | Core, Gameplay, Entities, Input System, Mathematics, Transforms, uGUI, Zeph1rrGameBase |
+| `Hunter.Editor` | `Assets/Hunter/Scripts/Editor` | Только редактор: меню `Hunter/Build/Windows`, фильтр шума Unity AI | Core, Presentation |
+| `Hunter.Tests.EditMode` | `Assets/Hunter/Tests/EditMode` | EditMode-тесты формул, каталога, переводов и префабов, только Editor | Core, Gameplay, Test Runner |
+| `Hunter.Tests.PlayMode` | `Assets/Hunter/Tests/PlayMode` | PlayMode-тесты систем на изолированном `World` и локализации UI | Core, Gameplay, Presentation, Entities, Burst, Collections, Mathematics, Transforms, Test Runner |
 
 Тестовые сборки имеют `autoReferenced: false` и включаются только при `UNITY_INCLUDE_TESTS`; runtime-код на них не ссылается. `Hunter.Editor` тоже не входит в игровую сборку.
 
@@ -71,9 +71,10 @@ HudController (uGUI: здоровье игрока, способность, по
 
 ```
 Hunter.Presentation -> Hunter.Gameplay -> Hunter.Core
+Hunter.Presentation -> Zeph1rrGameBase (сохранение настроек в файл)
 ```
 
-Gameplay **не знает** о Presentation. Поэтому создание сущностей и подключение view разделены на два bootstrap-а.
+Gameplay **не знает** о Presentation. Поэтому создание сущностей и подключение view разделены на два bootstrap-а. Локализация интерфейса живёт в `Hunter.Core` (разбор `translations.json` и выбор языка) и в `Hunter.Presentation` (компонент подписи `LocalizedText`), поэтому и gameplay-тесты, и EditMode-тесты могут проверить таблицу переводов без сцены.
 
 ---
 
@@ -134,10 +135,10 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 | Объект | Компоненты | Назначение |
 |---|---|---|
 | `Main Camera` | `Camera`, `AudioListener` | Ортографическая камера, фон меню |
-| `MainMenu` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `MainMenuController` | Префаб `Prefabs/UI/MainMenu.prefab`: заголовок и четыре кнопки |
+| `MainMenu` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `MainMenuController` | Префаб `Prefabs/UI/MainMenu.prefab`: заголовок, четыре кнопки и окно настроек |
 | `EventSystem` | `EventSystem`, `InputSystemUIInputModule` | Клики и навигация uGUI; действия берутся из `Assets/Settings/InputSystem_Actions.inputactions` |
 
-Кнопки меню: «Новая игра» загружает `Gameplay`, «Выход» закрывает игру (в редакторе останавливает Play Mode). «Загрузить игру» и «Настройки» — заглушки с `interactable = false`. Вёрстка меню хранится в префабе, `MainMenuController` только подписывается на кнопки.
+Кнопки меню: «Новая игра» загружает `Gameplay`, «Настройки» открывает окно `SettingsPanel`, «Выход» закрывает игру (в редакторе останавливает Play Mode); «Загрузить игру» — заглушка с `interactable = false`. Вёрстка меню хранится в префабе, `MainMenuController` только подписывается на кнопки. Настройки (громкости, разрешение, режим окна и язык) читаются до загрузки сцены из файла `persistentDataPath/Saves/settings.json` через `Zeph1rrGameBase`; язык интерфейса сразу применяется к подписям `LocalizedText` из `Resources/translations.json`.
 
 ### 4.2 Охота
 
@@ -178,6 +179,7 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 - Числа по умолчанию хранятся в `Hunter.Core` (`BerserkDefaults`, `SnowBeastDefaults`, `NorthernShooterDefaults`, `SprinterDefaults`, `BossDefaults`, `ProjectileDefaults`, `PickupDefaults`, `MeleeEffectDefaults`, `CombatConstants`, `HuntDefaults`, `WaveRuleDefaults`).
 - Состав врагов задаётся каталогом `EnemyCatalog` (`ScriptableObject`); если ассет не назначен, используется встроенный каталог `EnemyCatalog.CreateDefault()`.
 - Значения, которые должны настраиваться в редакторе, дублируются в `[SerializeField]` у `GameplayBootstrap`.
+- Тексты интерфейса хранятся только в `Assets/Hunter/Resources/translations.json`; код и префабы ссылаются на них по ключам. Пользовательские настройки хранятся в файле `persistentDataPath/Saves/settings.json` (`GameSettingsData`), а не в `PlayerPrefs`.
 - Игровые правила и баланс фиксируются в `docs/Ru/Design/`.
 
 ### 5.4 Authoring
@@ -206,13 +208,23 @@ Assets/Hunter/
     Enemy_TrainingDummy.png
   Config/
     ViewPrefabRegistry.asset
+    HuntScreenPrefabRegistry.asset
   Input/
     HunterInputActions.inputactions
+  Resources/
+    translations.json
   Prefabs/Views/
     Player_Berserker.prefab
     TrainingDummy.prefab
   Prefabs/UI/
     MainMenu.prefab
+    Gameplay/
+      HuntStartScreen.prefab
+      HuntResultScreen.prefab
+      HuntUpgradeScreen.prefab
+      HuntUpgradeCard.prefab
+      HuntDecisionScreen.prefab
+      HuntStatus.prefab
   Scenes/
     MainMenu.unity
     Gameplay.unity
@@ -229,6 +241,12 @@ Assets/Hunter/
       SceneNames.cs
       WaveGenerator.cs
       ViewIds.cs
+      UpgradeCatalog.cs
+      UpgradeDefinition.cs
+      Localization/
+        LocalizationData.cs
+        LocalizationTable.cs
+        LocalizationService.cs
     Gameplay/
       Bootstrap/GameplayBootstrap.cs
       Bootstrap/DebugStartWaveArgument.cs
@@ -272,8 +290,20 @@ Assets/Hunter/
       Input/InputBridge.cs
       Menu/HuntSceneFlow.cs
       Menu/MainMenuController.cs
+      Menu/GameSettings.cs
+      Menu/GameSettingsData.cs
+      Menu/SettingsPanelController.cs
       UI/HudController.cs
       UI/HuntScreenSystem.cs
+      UI/HuntScreenPrefabRegistry.cs
+      UI/Localization/LocalizedText.cs
+      UI/Screens/HuntButtonView.cs
+      UI/Screens/HuntDecisionScreenView.cs
+      UI/Screens/HuntResultScreenView.cs
+      UI/Screens/HuntStartScreenView.cs
+      UI/Screens/HuntStatusView.cs
+      UI/Screens/HuntUpgradeCardView.cs
+      UI/Screens/HuntUpgradeScreenView.cs
       Views/MeleeAttackVisualSystem.cs
       Views/ViewPrefabRegistry.cs
       Views/ViewSyncSystem.cs
@@ -281,5 +311,7 @@ Assets/Hunter/
       BuildCommands.cs
       EditorLogFilter.cs
 ```
+
+Пакет сохранения `com.zeph1rr.zeph1rrgamebase` подключён в `Packages/manifest.json` по SSH с пином на коммит и живёт в `Library/PackageCache`; его сборка `Zeph1rrGameBase` доступна только `Hunter.Presentation`.
 
 Подробности по ECS — [[ECS]], по визуализации — [[Presentation]].

@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
+using Hunter.Core;
+using Hunter.Core.Localization;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Hunter.Tests.EditMode
+{
+    /// <summary>
+    /// Проверки файла переводов: состав языков, одинаковый набор значений,
+    /// откат на английский и наличие всех ключей, на которые ссылаются код и префабы.
+    /// </summary>
+    public sealed class LocalizationTests
+    {
+        private const string TranslationsPath = "Assets/Hunter/Resources/translations.json";
+        private const string PrefabsRoot = "Assets/Hunter/Prefabs";
+        private const string PrefabSearchPattern = "*.prefab";
+        private const string KeyPattern = @"_key:\s*(\S*)";
+        private const string RussianCode = "ru";
+        private const string EnglishCode = "en";
+        private const string SampleFallbackValue = "Fallback text";
+        private const string SampleMissingKey = "test.missing";
+
+        /// <summary>Простой файл из двух языков: русское значение пустое, английское заполнено.</summary>
+        private const string FallbackSampleJson =
+            "{\"languages\":[{\"code\":\"ru\",\"nativeName\":\"Русский\"}," +
+            "{\"code\":\"en\",\"nativeName\":\"English\"}]," +
+            "\"entries\":[{\"key\":\"test.fallback\",\"values\":[\"\",\"" + SampleFallbackValue + "\"]}]}";
+
+        [Test]
+        public void TranslationsFile_HasBothLanguages()
+        {
+            var file = ReadTranslationFile();
+
+            Assert.That(file.languages, Is.Not.Null);
+            Assert.That(file.languages.Length, Is.EqualTo(2));
+
+            var codes = new List<string>();
+            foreach (var language in file.languages)
+            {
+                codes.Add(language.code);
+            }
+
+            Assert.That(codes, Does.Contain(RussianCode));
+            Assert.That(codes, Does.Contain(EnglishCode));
+        }
+
+        [Test]
+        public void TranslationsFile_EveryEntryHasValueForEveryLanguage()
+        {
+            var file = ReadTranslationFile();
+
+            foreach (var entry in file.entries)
+            {
+                Assert.That(entry.values, Is.Not.Null, entry.key);
+                Assert.That(entry.values.Length, Is.EqualTo(file.languages.Length), entry.key);
+
+                foreach (var value in entry.values)
+                {
+                    Assert.That(value, Is.Not.Empty, entry.key);
+                }
+            }
+        }
+
+        [Test]
+        public void TranslationsFile_KeysAreUnique()
+        {
+            var file = ReadTranslationFile();
+            var keys = new HashSet<string>();
+
+            foreach (var entry in file.entries)
+            {
+                Assert.That(keys.Add(entry.key), Is.True, $"повтор ключа {entry.key}");
+            }
+        }
+
+        [Test]
+        public void Table_Get_FallsBackToFallbackLanguage()
+        {
+            var table = LocalizationTable.FromJson(FallbackSampleJson);
+
+            Assert.That(table, Is.Not.Null);
+            var value = table.Get("test.fallback", table.IndexOf(RussianCode), table.IndexOf(EnglishCode));
+
+            Assert.That(value, Is.EqualTo(SampleFallbackValue));
+        }
+
+        [Test]
+        public void Table_Get_ReturnsKeyForUnknownEntry()
+        {
+            var table = LocalizationTable.FromJson(FallbackSampleJson);
+
+            // Пропуск перевода виден на экране и пишется в консоль — этого и ждём.
+            LogAssert.Expect(LogType.Error, new Regex(SampleMissingKey));
+            Assert.That(table.Get(SampleMissingKey, 0, 1), Is.EqualTo(SampleMissingKey));
+        }
+
+        [Test]
+        public void ResolveLanguageCode_UsesSystemLanguageWhenSupported()
+        {
+            var supported = new[] { RussianCode, EnglishCode };
+
+            Assert.That(
+                LocalizationService.ResolveLanguageCode(
+                    SystemLanguage.Russian,
+                    supported,
+                    EnglishCode),
+                Is.EqualTo(RussianCode));
+        }
+
+        [Test]
+        public void ResolveLanguageCode_FallsBackWhenSystemLanguageIsMissing()
+        {
+            var supported = new[] { RussianCode, EnglishCode };
+
+            Assert.That(
+                LocalizationService.ResolveLanguageCode(
+                    SystemLanguage.German,
+                    supported,
+                    EnglishCode),
+                Is.EqualTo(EnglishCode));
+        }
+
+        [Test]
+        public void UpgradeCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in UpgradeCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        [Test]
+        public void Prefabs_ReferenceExistingTranslationKeys()
+        {
+            var table = ReadTranslationTable();
+            var prefabs = Directory.GetFiles(PrefabsRoot, PrefabSearchPattern, SearchOption.AllDirectories);
+
+            Assert.That(prefabs.Length, Is.GreaterThan(0));
+
+            var checkedKeys = 0;
+            foreach (var prefab in prefabs)
+            {
+                var matches = Regex.Matches(File.ReadAllText(prefab), KeyPattern);
+
+                foreach (Match match in matches)
+                {
+                    var key = match.Groups[1].Value;
+                    if (string.IsNullOrEmpty(key))
+                    {
+                        continue;
+                    }
+
+                    checkedKeys++;
+                    Assert.That(table.Contains(key), Is.True, $"{prefab}: нет перевода для ключа {key}");
+                }
+            }
+
+            Assert.That(checkedKeys, Is.GreaterThan(0), "в префабах нет ни одного LocalizedText с ключом");
+        }
+
+        private static TranslationFile ReadTranslationFile()
+        {
+            var json = File.ReadAllText(TranslationsPath);
+            var file = JsonUtility.FromJson<TranslationFile>(json);
+            Assert.That(file, Is.Not.Null);
+            return file;
+        }
+
+        private static LocalizationTable ReadTranslationTable()
+        {
+            var table = LocalizationTable.FromJson(File.ReadAllText(TranslationsPath));
+            Assert.That(table, Is.Not.Null);
+            return table;
+        }
+    }
+}

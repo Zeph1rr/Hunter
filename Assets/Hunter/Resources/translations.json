@@ -1,0 +1,64 @@
+{
+  "languages": [
+    { "code": "ru", "nativeName": "Русский" },
+    { "code": "en", "nativeName": "English" }
+  ],
+  "entries": [
+    { "key": "menu.new_game", "values": ["Новая игра", "New Game"] },
+    { "key": "menu.load_game", "values": ["Загрузить игру", "Load Game"] },
+    { "key": "menu.settings", "values": ["Настройки", "Settings"] },
+    { "key": "menu.exit", "values": ["Выход", "Exit"] },
+    { "key": "menu.subtitle", "values": ["Новая охота начинается с выбора улучшения", "A new hunt starts with an upgrade choice"] },
+
+    { "key": "common.hunt", "values": ["Охота", "Hunt"] },
+    { "key": "common.close", "values": ["Закрыть", "Close"] },
+
+    { "key": "settings.title", "values": ["Настройки", "Settings"] },
+    { "key": "settings.resolution", "values": ["Разрешение", "Resolution"] },
+    { "key": "settings.resolution.current", "values": [" · текущее", " · current"] },
+    { "key": "settings.screen_mode", "values": ["Режим окна", "Window mode"] },
+    { "key": "settings.screen_mode.windowed", "values": ["Оконный", "Windowed"] },
+    { "key": "settings.screen_mode.borderless", "values": ["Оконный без рамки", "Borderless"] },
+    { "key": "settings.screen_mode.fullscreen", "values": ["Полноэкранный", "Fullscreen"] },
+    { "key": "settings.language", "values": ["Язык", "Language"] },
+    { "key": "settings.master_volume", "values": ["Общая громкость", "Master volume"] },
+    { "key": "settings.music_volume", "values": ["Громкость музыки", "Music volume"] },
+    { "key": "settings.sfx_volume", "values": ["Громкость звуков", "Sound effects volume"] },
+
+    { "key": "hunt.start.subtitle", "values": ["Отбей 5 волн и выживи", "Survive 5 waves"] },
+    { "key": "hunt.start.button", "values": ["Начать охоту", "Start hunt"] },
+
+    { "key": "hunt.upgrade.title", "values": ["Выберите улучшение", "Choose an upgrade"] },
+    { "key": "hunt.upgrade.hint", "values": ["Волна {0} из {1} · клик по карточке или клавиши 1–3", "Wave {0} of {1} · click a card or press 1–3"] },
+    { "key": "hunt.upgrade.debug_hint", "values": ["Улучшение {0} из {1} · клик по карточке или клавиши 1–3", "Upgrade {0} of {1} · click a card or press 1–3"] },
+
+    { "key": "hunt.decision.title", "values": ["Продолжить охоту?", "Continue the hunt?"] },
+    { "key": "hunt.decision.hint", "values": ["Волна {0} из {1} пройдена", "Wave {0} of {1} completed"] },
+    { "key": "hunt.decision.stay", "values": ["Остаться", "Stay"] },
+    { "key": "hunt.decision.exit", "values": ["Выйти из охоты", "Leave the hunt"] },
+
+    { "key": "hunt.result.victory", "values": ["Победа", "Victory"] },
+    { "key": "hunt.result.defeat", "values": ["Поражение", "Defeat"] },
+    { "key": "hunt.result.exited", "values": ["Охота завершена", "Hunt finished"] },
+    { "key": "hunt.result.resources", "values": ["Собрано ресурсов: {0}", "Resources collected: {0}"] },
+    { "key": "hunt.result.waves", "values": ["Пройдено волн: {0} из {1}", "Waves completed: {0} of {1}"] },
+    { "key": "hunt.result.restart", "values": ["Заново", "Restart"] },
+    { "key": "hunt.result.menu", "values": ["Выйти в меню", "Exit to menu"] },
+
+    { "key": "hunt.status", "values": ["Волна {0}/{1}    Ресурсы: {2}", "Wave {0}/{1}    Resources: {2}"] },
+    { "key": "hunt.debug.start", "values": ["Отладочный старт: волна {0} из {1} · улучшений: {2}", "Debug start: wave {0} of {1} · upgrades: {2}"] },
+
+    { "key": "upgrade.damage.title", "values": ["Ярость", "Fury"] },
+    { "key": "upgrade.damage.description", "values": ["Урон обычной атаки +15%", "Basic attack damage +15%"] },
+    { "key": "upgrade.attack_speed.title", "values": ["Быстрые удары", "Fast Strikes"] },
+    { "key": "upgrade.attack_speed.description", "values": ["Скорость атаки +15%", "Attack speed +15%"] },
+    { "key": "upgrade.move_speed.title", "values": ["Лёгкий шаг", "Light Step"] },
+    { "key": "upgrade.move_speed.description", "values": ["Скорость передвижения +10%", "Movement speed +10%"] },
+    { "key": "upgrade.max_health.title", "values": ["Крепкая шкура", "Tough Hide"] },
+    { "key": "upgrade.max_health.description", "values": ["+20 к максимальному здоровью и лечение на 20", "+20 to maximum health and heal 20"] },
+    { "key": "upgrade.ability_cooldown.title", "values": ["Второе дыхание", "Second Wind"] },
+    { "key": "upgrade.ability_cooldown.description", "values": ["Кулдаун способности −10%", "Ability cooldown −10%"] },
+    { "key": "upgrade.splash_radius.title", "values": ["Широкий замах", "Wide Swing"] },
+    { "key": "upgrade.splash_radius.description", "values": ["Радиус Splash +15%", "Splash radius +15%"] }
+  ]
+}

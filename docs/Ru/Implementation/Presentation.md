@@ -1,7 +1,7 @@
 # Presentation-слой
 
-Версия: v0.10  
-Обновлено: 20.11.2026
+Версия: v0.11  
+Обновлено: 22.11.2026
 
 ---
 
@@ -228,6 +228,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 - UI собирается лениво и только в активной сцене `Gameplay`: ECS-мир переживает смену сцены, поэтому после возврата в меню канвас `HuntScreens` уничтожается вместе с экземплярами префабов, а при повторном входе в охоту `BuildUi` создаёт их заново и сбрасывает флаги диагностики.
 - Если реестр не назначен или в нём нет префаба, система пишет ошибку с именем экрана и работает без этого окна; если на корне префаба нет компонента-представления, ошибка называет объект и тип компонента.
 - Чтобы добавить или заменить окно, достаточно создать префаб в `Assets/Hunter/Prefabs/UI/Gameplay` и назначить его в `HuntScreenPrefabRegistry.asset`; сцена `Gameplay` при этом не меняется.
+- Постоянные подписи префабов (заголовки, названия кнопок, подписи полей) несут компонент `LocalizedText` с ключом из `Resources/translations.json`; система по-прежнему заполняет только динамические тексты — статус, подсказки с номерами волн, итог и карточки улучшений — через `LocalizationService` (раздел 10.2).
 
 ### 5.2 Связь с ECS
 
@@ -249,7 +250,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 ### 5.3 Статусная строка
 
 - Текст `HuntStatus` закреплён в правом верхнем углу канваса с отступом 24 px.
-- Формат: `Волна N/M    Ресурсы: K`; в фазе выбора и на зачистке показывается номер текущей/будущей волны.
+- Формат: `Волна N/M    Ресурсы: K` (ключ `hunt.status` в `translations.json`); в фазе выбора и на зачистке показывается номер текущей/будущей волны.
 - Строка видна в `UpgradeSelection`, `BetweenWaves`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
 - Ресурсы читаются из синглтона `ResourceWallet`, текст обновляется только при изменении значения.
 - Номер волны берётся из `PendingWaveNumber` на экране выбора и из `WaveNumber` в бою. Поведение совпадает с `HuntLogSystem`.
@@ -291,6 +292,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 | Решение между волнами | `Prefabs/UI/Gameplay/HuntDecisionScreen.prefab` | `HuntDecisionScreenView` |
 | Статусная строка | `Prefabs/UI/Gameplay/HuntStatus.prefab` | `HuntStatusView` |
 | Input Actions | `Input/HunterInputActions.inputactions` | Карта `Hunter` |
+| Переводы интерфейса | `Resources/translations.json` | Языки `ru`/`en`, ключи и значения |
 
 Спрайты сгенерированы процедурно кодом, потому что AI-генерация ассетов недоступна. Их можно заменить на финальный арт без изменения кода — достаточно обновить prefab.
 
@@ -364,7 +366,8 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 Сцена: `Assets/Hunter/Scenes/MainMenu.unity`  
 Префаб: `Assets/Hunter/Prefabs/UI/MainMenu.prefab`  
 Контроллеры: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`, `SettingsPanelController.cs`  
-Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`
+Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`, `GameSettingsData.cs`  
+Переводы: `Assets/Hunter/Resources/translations.json`, `Assets/Hunter/Scripts/Presentation/UI/Localization/LocalizedText.cs`
 
 Меню — отдельная сцена, которая открывается первой. Вёрстка лежит в префабе, поэтому заголовок, подписи и положение кнопок можно менять в редакторе без правки кода; `MainMenuController` только подписывается на `Button.onClick`.
 
@@ -375,7 +378,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 | «Настройки» | открывает окно `SettingsPanel` (`SettingsPanelController.Show`) |
 | «Выход» | `Application.Quit()`; в редакторе `EditorApplication.isPlaying = false` |
 
-`MainMenuController.Awake` вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Там же вызываются `GameSettings.Load` и `GameSettings.ApplySavedDisplay`: меню — первая сцена, поэтому сохранённые громкость и разрешение применяются при запуске игры.
+`MainMenuController.Awake` вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Настройки и язык читаются раньше — в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]` метода `GameSettings.LoadOnStartup` (`Load` + `ApplySavedDisplay`), поэтому первый кадр меню уже на нужном языке и с сохранённой громкостью.
 
 `EventSystem` сцены использует `InputSystemUIInputModule` с действиями `UI/Point`, `UI/Click`, `UI/Navigate`, `UI/Submit`, `UI/Cancel` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики и навигация по кнопкам работают через штатные uGUI-события.
 
@@ -402,8 +405,48 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 
 - Списки и ползунки собраны из `DefaultControls.CreateDropdown`/`CreateSlider`. Внешний вид панели настроен в сцене `MainMenu` через overrides префаба: фон окна — `main_menu_background_full_hr.png`, ползунки — `Slider_hr` (дорожка), `Slider_axis_hr` (заполнение) и `slider_lever_hr` (ручка). Правки внешнего вида и расположения удобнее делать в сцене, не пересобирая префаб.
 - `SettingsPanel` выключен в префабе, поэтому `Awake` контроллера выполняется при первом открытии. `Show` включает объект, пересобирает список разрешений и заполняет элементы сохранёнными значениями через `SetValueWithoutNotify`.
-- Список разрешений: `Screen.resolutions` (при пустом ответе — запасной набор 720p…4K) плюс текущее разрешение, по возрастанию; текущее помечается подписью «· текущее».
-- Режимы окна: «Оконный» → `FullScreenMode.Windowed`, «Оконный без рамки» → `FullScreenMode.FullScreenWindow`, «Полноэкранный» → `FullScreenMode.ExclusiveFullScreen`.
-- Изменение разрешения или режима сразу вызывает `Screen.SetResolution`; изменение общей громкости — `AudioListener.volume`. Музыка, звуки и язык в MVP только сохраняются: аудиоисточников и локализации в игре нет.
-- Закрытие — кнопка «Закрыть» или Esc (`Keyboard.current.escapeKey`). Значения пишутся в `PlayerPrefs` с ключами `hunter.settings.*` и переживают перезапуск.
+- Список разрешений: `Screen.resolutions` (при пустом ответе — запасной набор 720p…4K) плюс текущее разрешение, по возрастанию; текущее помечается суффиксом из ключа `settings.resolution.current` («· текущее» / «· current»).
+- Список языков строится из `LocalizationService.Languages`; подписи — `nativeName` из `translations.json` («Русский», «English») и от текущего языка не зависят.
+- Режимы окна: «Оконный» → `FullScreenMode.Windowed`, «Оконный без рамки» → `FullScreenMode.FullScreenWindow`, «Полноэкранный» → `FullScreenMode.ExclusiveFullScreen`. Подписи берутся из ключей `settings.screen_mode.*`.
+- Изменение разрешения или режима сразу вызывает `Screen.SetResolution`; изменение общей громкости — `AudioListener.volume`. Музыка и звуки в MVP только сохраняются: аудиоисточников в игре нет.
+- Смена языка в списке сразу вызывает `LocalizationService.SetLanguage`: все подписи с `LocalizedText` и тексты экранов охоты перерисовываются без перезагрузки сцены. Подписи самого окна (режимы, пометка текущего разрешения) пересобираются в следующем кадре через `_labelsRefreshRequested`, потому что менять содержимое `Dropdown` из его же обработчика нельзя.
+- Закрытие — кнопка «Закрыть» или Esc (`Keyboard.current.escapeKey`). Режим, разрешение и язык сохраняются сразу, громкость — при закрытии окна и в `OnApplicationQuit`; значения пишутся в файл `Saves/settings.json` (раздел 10.2) и переживают перезапуск.
 - В редакторе `Screen.SetResolution` не меняет разрешение Game View, поэтому полноэкранный режим и выбор разрешения проверяются только в сборке.
+
+### 10.2 Локализация и сохранение настроек
+
+Переводы: `Assets/Hunter/Resources/translations.json`  
+Разбор: `Assets/Hunter/Scripts/Core/Localization/LocalizationTable.cs`, `LocalizationService.cs` (`Hunter.Core`)  
+Компонент подписи: `Assets/Hunter/Scripts/Presentation/UI/Localization/LocalizedText.cs`  
+Пакет сохранения: `com.zeph1rr.zeph1rrgamebase` (`Packages/manifest.json`, пин на коммит)
+
+`translations.json` — единственный источник текстов интерфейса:
+
+```json
+{
+  "languages": [
+    { "code": "ru", "nativeName": "Русский" },
+    { "code": "en", "nativeName": "English" }
+  ],
+  "entries": [
+    { "key": "menu.new_game", "values": ["Новая игра", "New Game"] }
+  ]
+}
+```
+
+- `values` идут в том же порядке, что `languages`; количество значений должно совпадать с числом языков. `LocalizationTable.FromJson` пишет ошибку и пропускает строку с неверным числом значений, повтором ключа или без ключа.
+- Одинаковые слова всегда используют один общий ключ: «Настройки» — `menu.settings` и `settings.title`, «Выход» — `menu.exit`, «Закрыть» — `common.close`. Дублировать перевод под разными ключами нельзя.
+- Заголовки, набранные прописными, не получают отдельный ключ: у `LocalizedText` есть флаг `_uppercase`, который применяет `ToUpperInvariant`. Поэтому «ОХОТА» и «HUNT» — это один ключ `common.hunt`.
+- `LocalizationService` читает `Resources.Load<TextAsset>("translations")`, хранит текущий код языка и событие `LanguageChanged`. Если для языка значения нет, берётся английский (`FallbackLanguageCode = "en"`); отсутствующий ключ возвращается как есть и пишется в консоль, чтобы пропуск был виден.
+- Язык по умолчанию: `Application.systemLanguage`; если системного языка нет в файле переводов (например, немецкий), выбирается английский. Сохранённый в настройках язык имеет приоритет над системным.
+- Статика `LocalizationService` сбрасывается в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`: в проекте выключена доменная перезагрузка, иначе подписки прошлой Play Mode остались бы в событии.
+- `LocalizedText` живёт на объекте `Text`, подписывается на `LanguageChanged` в `OnEnable` и снимает подписку в `OnDisable`; `SetKey` позволяет выставить ключ из кода. В префабах `MainMenu` и окон охоты ключи уже расставлены.
+- Ключи улучшений хранит `UpgradeCatalog`, а текст карточек `HuntScreenSystem` получает через `LocalizationService.Get(TitleKey/DescriptionKey)`.
+
+Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`, `GameSettingsData.cs`.
+
+- Значения хранятся в `persistentDataPath/Saves/settings.json` через `JsonSaveLoadSystem` из `Zeph1rrGameBase`; `PlayerPrefs` больше не используется. `GameSettings.SaveFilePath` возвращает полный путь для диагностики.
+- Формат файла: `masterVolume`, `musicVolume`, `sfxVolume` (0…1), `screenMode` (значение `ScreenModeOption`), `resolutionWidth`, `resolutionHeight` (0 — разрешение не сохранялось), `languageCode`.
+- `SetDisplay` и `SetLanguage` пишут файл сразу, `SetMasterVolume`/`SetMusicVolume`/`SetSfxVolume` только помечают изменение, а `Flush` записывает его при закрытии окна настроек и в `OnApplicationQuit`.
+- Если файла нет или он не разобрался, берутся значения по умолчанию: громкости 100 %/80 %/100 %, оконный без рамки, системный язык или английский.
+- Настройки читаются до загрузки сцены; сохранённое разрешение сразу применяется через `Screen.SetResolution`.

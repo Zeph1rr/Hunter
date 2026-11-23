@@ -107,6 +107,7 @@ GameObject:
   - component: {fileID: 4287781886661568904}
   - component: {fileID: 3545181770523247388}
   - component: {fileID: 3538993614867526963}
+  - component: {fileID: 3001347582363437079}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -175,6 +176,20 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u041E\u0441\u0442\u0430\u0442\u044C\u0441\u044F"
+--- !u!114 &3001347582363437079
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1316425966912825610}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2be3b616d6a5cc846a66704a7ec778f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.LocalizedText
+  _key: hunt.decision.stay
+  _uppercase: 0
 --- !u!1 &1528881809406950974
 GameObject:
   m_ObjectHideFlags: 0
@@ -398,6 +413,7 @@ GameObject:
   - component: {fileID: 5641166337367882582}
   - component: {fileID: 5234775522420237282}
   - component: {fileID: 4692521862743835195}
+  - component: {fileID: 5677808351748973710}
   m_Layer: 0
   m_Name: Label
   m_TagString: Untagged
@@ -466,6 +482,20 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u0412\u044B\u0439\u0442\u0438 \u0438\u0437 \u043E\u0445\u043E\u0442\u044B"
+--- !u!114 &5677808351748973710
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1820310153356211971}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2be3b616d6a5cc846a66704a7ec778f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.LocalizedText
+  _key: hunt.decision.exit
+  _uppercase: 0
 --- !u!1 &2726029943467052869
 GameObject:
   m_ObjectHideFlags: 0
@@ -693,6 +723,7 @@ GameObject:
   - component: {fileID: 263486551738887032}
   - component: {fileID: 1199973146872463298}
   - component: {fileID: 7241999686647681371}
+  - component: {fileID: 5718989662026642104}
   m_Layer: 0
   m_Name: DecisionTitle
   m_TagString: Untagged
@@ -761,3 +792,17 @@ MonoBehaviour:
     m_VerticalOverflow: 1
     m_LineSpacing: 1
   m_Text: "\u041F\u0420\u041E\u0414\u041E\u041B\u0416\u0418\u0422\u042C \u041E\u0425\u041E\u0422\u0423?"
+--- !u!114 &5718989662026642104
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8588648736339143597}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2be3b616d6a5cc846a66704a7ec778f9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.UI.LocalizedText
+  _key: hunt.decision.title
+  _uppercase: 1

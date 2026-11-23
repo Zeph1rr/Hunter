@@ -57,6 +57,7 @@
     "com.unity.modules.vehicles": "1.0.0",
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
-    "com.unity.modules.xr": "1.0.0"
+    "com.unity.modules.xr": "1.0.0",
+    "com.zeph1rr.zeph1rrgamebase": "git@github.com:Zeph1rr/Zeph1rrGameBase.git#4f1c69a86f83dbfd15f61cae90fed09cd8fda8a3"
   }
 }

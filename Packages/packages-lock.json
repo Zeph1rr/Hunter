@@ -389,6 +389,13 @@
       },
       "url": "https://packages.unity.com"
     },
+    "com.zeph1rr.zeph1rrgamebase": {
+      "version": "git@github.com:Zeph1rr/Zeph1rrGameBase.git#4f1c69a86f83dbfd15f61cae90fed09cd8fda8a3",
+      "depth": 0,
+      "source": "git",
+      "dependencies": {},
+      "hash": "4f1c69a86f83dbfd15f61cae90fed09cd8fda8a3"
+    },
     "com.unity.modules.accessibility": {
       "version": "1.0.0",
       "depth": 0,

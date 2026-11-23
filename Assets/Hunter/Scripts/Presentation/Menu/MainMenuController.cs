@@ -30,9 +30,14 @@ namespace Hunter.Presentation.Menu
             // Мир ECS переживает смену сцены: перед меню убираем всё, что создала прошлая охота.
             ClearHuntWorld();
 
-            // Настройки читаются один раз за запуск и сразу применяются к окну и звуку.
-            GameSettings.Load();
-            GameSettings.ApplySavedDisplay();
+            // Настройки и язык читаются до загрузки сцены (GameSettings.LoadOnStartup),
+            // поэтому меню сразу показывает тексты на выбранном языке.
+        }
+
+        private void OnApplicationQuit()
+        {
+            // Громкость сохраняется отложенно: записываем её при выходе из игры.
+            GameSettings.Flush();
         }
 
         private void OnEnable()

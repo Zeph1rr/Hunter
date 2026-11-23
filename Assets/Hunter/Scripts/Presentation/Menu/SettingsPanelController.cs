@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Hunter.Core.Localization;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -18,23 +19,19 @@ namespace Hunter.Presentation.Menu
             "SettingsPanelController: не назначены элементы окна настроек в префабе.";
 
         private const string ResolutionLabelFormat = "{0} × {1}";
-        private const string CurrentResolutionSuffix = " · текущее";
         private const string VolumeLabelFormat = "{0}%";
+        private const string CurrentResolutionSuffixKey = "settings.resolution.current";
+        private const string WindowedModeKey = "settings.screen_mode.windowed";
+        private const string BorderlessModeKey = "settings.screen_mode.borderless";
+        private const string FullscreenModeKey = "settings.screen_mode.fullscreen";
         private const float PercentScale = 100f;
 
-        /// <summary>Подписи режимов окна в том же порядке, что и значения ScreenModeOption.</summary>
-        private static readonly string[] ScreenModeLabels =
+        /// <summary>Ключи подписей режимов окна в том же порядке, что и значения ScreenModeOption.</summary>
+        private static readonly string[] ScreenModeLabelKeys =
         {
-            "Оконный",
-            "Оконный без рамки",
-            "Полноэкранный"
-        };
-
-        /// <summary>Подписи языков в том же порядке, что и значения LanguageOption.</summary>
-        private static readonly string[] LanguageLabels =
-        {
-            "Русский",
-            "English"
+            WindowedModeKey,
+            BorderlessModeKey,
+            FullscreenModeKey
         };
 
         [SerializeField] private Dropdown _resolutionDropdown;
@@ -50,6 +47,7 @@ namespace Hunter.Presentation.Menu
 
         private readonly List<Vector2Int> _resolutions = new List<Vector2Int>();
         private bool _initialized;
+        private bool _labelsRefreshRequested;
 
         /// <summary>Окно открыто и принимает ввод.</summary>
         public bool IsOpen => isActiveAndEnabled && gameObject.activeSelf;
@@ -74,11 +72,15 @@ namespace Hunter.Presentation.Menu
             _sfxVolumeSlider.onValueChanged.AddListener(OnSfxVolumeChanged);
             _closeButton.onClick.AddListener(OnCloseClicked);
 
+            LocalizationService.LanguageChanged += OnLocalizationChanged;
+
             RefreshControls();
         }
 
         private void OnDisable()
         {
+            LocalizationService.LanguageChanged -= OnLocalizationChanged;
+
             if (!_initialized)
             {
                 return;
@@ -91,10 +93,22 @@ namespace Hunter.Presentation.Menu
             _musicVolumeSlider.onValueChanged.RemoveListener(OnMusicVolumeChanged);
             _sfxVolumeSlider.onValueChanged.RemoveListener(OnSfxVolumeChanged);
             _closeButton.onClick.RemoveListener(OnCloseClicked);
+
+            // Громкость сохраняется отложенно: при закрытии окна записываем выбранные значения.
+            GameSettings.Flush();
         }
 
         private void Update()
         {
+            // Пересборка подписей откладывается на кадр: язык меняется из обработчика
+            // самого списка, и трогать его содержимое внутри этого обработчика нельзя.
+            if (_labelsRefreshRequested)
+            {
+                _labelsRefreshRequested = false;
+                FillLocalizedOptions();
+                RefreshControls();
+            }
+
             // Esc закрывает окно так же, как кнопка «Закрыть».
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
@@ -124,13 +138,14 @@ namespace Hunter.Presentation.Menu
             }
         }
 
-        /// <summary>Закрывает окно; настройки уже сохранены обработчиками.</summary>
+        /// <summary>Закрывает окно; настройки сохраняются отложенно.</summary>
         public void Hide()
         {
+            GameSettings.Flush();
             gameObject.SetActive(false);
         }
 
-        /// <summary>Наполняет списки один раз: подписи режимов, языков и доступные разрешения.</summary>
+        /// <summary>Наполняет списки один раз: языка и режимов окна они обновляются при смене языка.</summary>
         private bool EnsureInitialized()
         {
             if (_initialized)
@@ -153,11 +168,8 @@ namespace Hunter.Presentation.Menu
                 return false;
             }
 
-            FillResolutionOptions();
-            _screenModeDropdown.ClearOptions();
-            _screenModeDropdown.AddOptions(new List<string>(ScreenModeLabels));
-            _languageDropdown.ClearOptions();
-            _languageDropdown.AddOptions(new List<string>(LanguageLabels));
+            FillLanguageOptions();
+            FillLocalizedOptions();
 
             _masterVolumeSlider.minValue = GameSettings.MinVolume;
             _masterVolumeSlider.maxValue = GameSettings.MaxVolume;
@@ -170,12 +182,46 @@ namespace Hunter.Presentation.Menu
             return true;
         }
 
+        /// <summary>Список языков: названия на самих языках, поэтому от текущего языка не зависят.</summary>
+        private void FillLanguageOptions()
+        {
+            var languages = LocalizationService.Languages;
+            var labels = new List<string>(languages.Count);
+            for (var index = 0; index < languages.Count; index++)
+            {
+                labels.Add(languages[index].nativeName);
+            }
+
+            _languageDropdown.ClearOptions();
+            _languageDropdown.AddOptions(labels);
+        }
+
+        /// <summary>Подписи, зависящие от языка: режимы окна и пометка текущего разрешения.</summary>
+        private void FillLocalizedOptions()
+        {
+            _screenModeDropdown.ClearOptions();
+            _screenModeDropdown.AddOptions(CreateScreenModeLabels());
+            FillResolutionOptions();
+        }
+
+        private List<string> CreateScreenModeLabels()
+        {
+            var labels = new List<string>(ScreenModeLabelKeys.Length);
+            for (var index = 0; index < ScreenModeLabelKeys.Length; index++)
+            {
+                labels.Add(LocalizationService.Get(ScreenModeLabelKeys[index]));
+            }
+
+            return labels;
+        }
+
         /// <summary>Список разрешений с пометкой текущего; индекс хранится вместе с подписями.</summary>
         private void FillResolutionOptions()
         {
             _resolutions.Clear();
             _resolutions.AddRange(GameSettings.CreateResolutionOptions());
 
+            var currentSuffix = LocalizationService.Get(CurrentResolutionSuffixKey);
             var labels = new List<string>(_resolutions.Count);
             for (var index = 0; index < _resolutions.Count; index++)
             {
@@ -184,7 +230,7 @@ namespace Hunter.Presentation.Menu
                 labels.Add(string.Format(
                     ResolutionLabelFormat,
                     resolution.x,
-                    resolution.y) + (isCurrent ? CurrentResolutionSuffix : string.Empty));
+                    resolution.y) + (isCurrent ? currentSuffix : string.Empty));
             }
 
             _resolutionDropdown.ClearOptions();
@@ -196,7 +242,7 @@ namespace Hunter.Presentation.Menu
         {
             _resolutionDropdown.SetValueWithoutNotify(FindResolutionIndex());
             _screenModeDropdown.SetValueWithoutNotify((int)GameSettings.ScreenMode);
-            _languageDropdown.SetValueWithoutNotify((int)GameSettings.Language);
+            _languageDropdown.SetValueWithoutNotify(FindLanguageIndex());
 
             _masterVolumeSlider.SetValueWithoutNotify(GameSettings.MasterVolume);
             _musicVolumeSlider.SetValueWithoutNotify(GameSettings.MusicVolume);
@@ -216,9 +262,29 @@ namespace Hunter.Presentation.Menu
             return index >= 0 ? index : 0;
         }
 
+        /// <summary>Индекс выбранного языка в списке; 0, если код неизвестен.</summary>
+        private static int FindLanguageIndex()
+        {
+            var languages = LocalizationService.Languages;
+            for (var index = 0; index < languages.Count; index++)
+            {
+                if (string.Equals(languages[index].code, GameSettings.Language))
+                {
+                    return index;
+                }
+            }
+
+            return 0;
+        }
+
         private static void UpdateVolumeText(Text label, float value)
         {
             label.text = string.Format(VolumeLabelFormat, Mathf.RoundToInt(value * PercentScale));
+        }
+
+        private void OnLocalizationChanged()
+        {
+            _labelsRefreshRequested = true;
         }
 
         private void OnResolutionChanged(int index)
@@ -241,7 +307,13 @@ namespace Hunter.Presentation.Menu
 
         private void OnLanguageChanged(int index)
         {
-            GameSettings.SetLanguage((LanguageOption)index);
+            var languages = LocalizationService.Languages;
+            if (index < 0 || index >= languages.Count)
+            {
+                return;
+            }
+
+            GameSettings.SetLanguage(languages[index].code);
         }
 
         private void OnMasterVolumeChanged(float value)
