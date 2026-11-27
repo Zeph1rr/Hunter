@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Hunter.Core;
 using Hunter.Core.Localization;
+using Hunter.Presentation.Tribe;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -23,6 +24,19 @@ namespace Hunter.Tests.EditMode
         private const string EnglishCode = "en";
         private const string SampleFallbackValue = "Fallback text";
         private const string SampleMissingKey = "test.missing";
+
+        /// <summary>Ключи карточки здания и подписи охотника, которые берёт только код Племени.</summary>
+        private static readonly string[] TribeCodeKeys =
+        {
+            "tribe.name",
+            "tribe.hunt",
+            "tribe.card.next_hunt",
+            "tribe.card.ready_resources",
+            "tribe.card.hunter_tent_status",
+            "tribe.card.campfire_status",
+            "tribe.card.save_failed",
+            "tribe.card.save_exit"
+        };
 
         /// <summary>Простой файл из двух языков: русское значение пустое, английское заполнено.</summary>
         private const string FallbackSampleJson =
@@ -133,6 +147,34 @@ namespace Hunter.Tests.EditMode
             {
                 Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
                 Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        [Test]
+        public void TribeBuildingCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var buildingId in TribeBuildingCatalog.StartingBuildings)
+            {
+                var titleKey = TribeBuildingCatalog.GetTitleKey(buildingId);
+                var descriptionKey = TribeBuildingCatalog.GetDescriptionKey(buildingId);
+
+                Assert.That(titleKey, Is.Not.Empty, buildingId.ToString());
+                Assert.That(descriptionKey, Is.Not.Empty, buildingId.ToString());
+                Assert.That(table.Contains(titleKey), Is.True, titleKey);
+                Assert.That(table.Contains(descriptionKey), Is.True, descriptionKey);
+            }
+        }
+
+        [Test]
+        public void TribeCard_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var key in TribeCodeKeys)
+            {
+                Assert.That(table.Contains(key), Is.True, key);
             }
         }
 

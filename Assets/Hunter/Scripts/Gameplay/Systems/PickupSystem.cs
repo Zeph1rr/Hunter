@@ -52,6 +52,7 @@ namespace Hunter.Gameplay.Systems
             var wallet = SystemAPI.GetComponentRW<ResourceWallet>(_walletQuery.GetSingletonEntity());
             var health = SystemAPI.GetComponentRW<Health>(playerEntity);
             var collected = 0;
+            var collectedRelics = 0;
             var healed = 0f;
 
             var ecb = new EntityCommandBuffer(Allocator.Temp);
@@ -67,6 +68,7 @@ namespace Hunter.Gameplay.Systems
                 }
 
                 collected += drop.ValueRO.Value * PickupDefaults.Value;
+                collectedRelics += drop.ValueRO.RelicValue;
                 ecb.DestroyEntity(entity);
             }
 
@@ -85,6 +87,7 @@ namespace Hunter.Gameplay.Systems
             }
 
             wallet.ValueRW.Value += collected;
+            wallet.ValueRW.RelicValue += collectedRelics;
 
             if (healed > 0f)
             {

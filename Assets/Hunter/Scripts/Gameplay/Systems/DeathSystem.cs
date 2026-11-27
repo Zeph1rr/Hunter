@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Unity.Burst;
 using Unity.Collections;
@@ -52,6 +53,15 @@ namespace Hunter.Gameplay.Systems
                     SpawnHeal(ref ecb, Scatter(origin), drop.ValueRO.HealTint, drop.ValueRO.HealScale);
                 }
 
+                // Босс дополнительно рассыпает Реликвии — редкий ресурс для строительства и магии.
+                if (SystemAPI.HasComponent<BossTag>(entity))
+                {
+                    for (var relicIndex = 0; relicIndex < RunRules.BossRelicDrop; relicIndex++)
+                    {
+                        SpawnRelic(ref ecb, Scatter(origin), drop.ValueRO.Scale);
+                    }
+                }
+
                 ecb.DestroyEntity(entity);
             }
 
@@ -88,6 +98,23 @@ namespace Hunter.Gameplay.Systems
             var pickup = CreatePickup(ref ecb, ViewIds.Heal, position, tint, scale);
 
             ecb.AddComponent(pickup, new HealDrop { Amount = PickupDefaults.HealAmount });
+        }
+
+        /// <summary>Реликвия: тот же prefab ресурса, но холодного цвета.</summary>
+        private static void SpawnRelic(ref EntityCommandBuffer ecb, float2 position, float scale)
+        {
+            var pickup = CreatePickup(
+                ref ecb,
+                ViewIds.Resource,
+                position,
+                new float4(
+                    PickupDefaults.RelicTint.r,
+                    PickupDefaults.RelicTint.g,
+                    PickupDefaults.RelicTint.b,
+                    PickupDefaults.RelicTint.a),
+                scale);
+
+            ecb.AddComponent(pickup, new ResourceDrop { Value = 0, RelicValue = PickupDefaults.Value });
         }
 
         private static Entity CreatePickup(

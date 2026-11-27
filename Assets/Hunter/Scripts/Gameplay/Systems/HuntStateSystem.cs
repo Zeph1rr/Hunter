@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Unity.Burst;
 using Unity.Collections;
@@ -120,6 +121,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.ExitRequested)
                     {
                         SetPhase(ref hunt, HuntPhase.Exited);
+                        SettleHunt(ref state, HuntPhase.Exited);
                         break;
                     }
 
@@ -152,6 +154,7 @@ namespace Hunter.Gameplay.Systems
                     if (_alivePlayerQuery.IsEmptyIgnoreFilter)
                     {
                         SetPhase(ref hunt, HuntPhase.Defeat);
+                        SettleHunt(ref state, HuntPhase.Defeat);
                     }
 
                     break;
@@ -160,6 +163,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.ExitRequested)
                     {
                         SetPhase(ref hunt, HuntPhase.Exited);
+                        SettleHunt(ref state, HuntPhase.Exited);
                         break;
                     }
 
@@ -172,6 +176,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.WaveNumber >= hunt.TotalWaves)
                     {
                         SetPhase(ref hunt, HuntPhase.Victory);
+                        SettleHunt(ref state, HuntPhase.Victory);
                     }
                     else if (hunt.WaveNumber + 1 >= HuntDefaults.DecisionMinWave)
                     {
@@ -189,6 +194,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.ExitRequested)
                     {
                         SetPhase(ref hunt, HuntPhase.Exited);
+                        SettleHunt(ref state, HuntPhase.Exited);
                         break;
                     }
 
@@ -306,6 +312,46 @@ namespace Hunter.Gameplay.Systems
             hunt.UpgradeScreenWave = HuntDefaults.FirstWaveNumber;
             hunt.UpgradeScreensLeft = startWave - HuntDefaults.FirstWaveNumber;
             return true;
+        }
+
+        /// <summary>
+        /// Переносит добычу охоты в прогресс забега. Вызывается один раз при переходе
+        /// в итоговую фазу; при поражении остаётся только 75% ресурсов.
+        /// </summary>
+        private void SettleHunt(ref SystemState state, HuntPhase phase)
+        {
+            if (!SystemAPI.TryGetSingletonEntity<RunProgress>(out var runEntity))
+            {
+                return;
+            }
+
+            var wallet = SystemAPI.TryGetSingleton<ResourceWallet>(out var collected)
+                ? collected
+                : default;
+
+            var percent = phase == HuntPhase.Defeat
+                ? RunRules.DefeatResourcePercent
+                : RunRules.PercentScale;
+
+            var run = SystemAPI.GetComponentRW<RunProgress>(runEntity);
+            run.ValueRW.Supplies += wallet.Value * percent / RunRules.PercentScale;
+            run.ValueRW.Relics += wallet.RelicValue * percent / RunRules.PercentScale;
+            run.ValueRW.HuntNumber += 1;
+            run.ValueRW.HuntsUntilCampfireEvent = math.max(0, run.ValueRW.HuntsUntilCampfireEvent - 1);
+            run.ValueRW.SaveRequested = true;
+
+            var statistics = SystemAPI.GetComponentRW<RunStatistics>(runEntity);
+            statistics.ValueRW.CompletedHunts += 1;
+
+            if (phase == HuntPhase.Victory)
+            {
+                statistics.ValueRW.Victories += 1;
+                statistics.ValueRW.BossesKilled += 1;
+            }
+            else if (phase == HuntPhase.Defeat)
+            {
+                statistics.ValueRW.Defeats += 1;
+            }
         }
 
         private static void SetPhase(ref HuntState hunt, HuntPhase phase)
@@ -439,6 +485,7 @@ namespace Hunter.Gameplay.Systems
             {
                 var wallet = SystemAPI.GetComponentRW<ResourceWallet>(_walletQuery.GetSingletonEntity());
                 wallet.ValueRW.Value = 0;
+                wallet.ValueRW.RelicValue = 0;
             }
 
             if (SystemAPI.TryGetSingletonBuffer<DamageRequests>(out var requests))

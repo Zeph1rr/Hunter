@@ -1,7 +1,7 @@
 # Архитектура
 
-Версия: v0.8  
-Обновлено: 22.11.2026
+Версия: v0.9  
+Обновлено: 26.11.2026
 
 ---
 
@@ -58,9 +58,9 @@ HudController (uGUI: здоровье игрока, способность, по
 
 | Сборка | Папка | Назначение | Зависимости |
 |---|---|---|---|
-| `Hunter.Core` | `Assets/Hunter/Scripts/Core` | Константы, enum-ы, чистые формулы, разбор и выбор языка интерфейса | Нет |
+| `Hunter.Core` | `Assets/Hunter/Scripts/Core` | Константы, enum-ы, чистые формулы, разбор и выбор языка интерфейса, правила и бинарный формат сохранения забега (`Progress/`) | Нет |
 | `Hunter.Gameplay` | `Assets/Hunter/Scripts/Gameplay` | ECS-компоненты, системы, bootstrap | Core, Entities, Burst, Collections, Mathematics, Transforms |
-| `Hunter.Presentation` | `Assets/Hunter/Scripts/Presentation` | Ввод, view, HUD, экраны, настройки | Core, Gameplay, Entities, Input System, Mathematics, Transforms, uGUI, Zeph1rrGameBase |
+| `Hunter.Presentation` | `Assets/Hunter/Scripts/Presentation` | Ввод, view, HUD, экраны, настройки, сейв и поселение | Core, Gameplay, Entities, Input System, Mathematics, Transforms, uGUI, Zeph1rrGameBase |
 | `Hunter.Editor` | `Assets/Hunter/Scripts/Editor` | Только редактор: меню `Hunter/Build/Windows`, фильтр шума Unity AI | Core, Presentation |
 | `Hunter.Tests.EditMode` | `Assets/Hunter/Tests/EditMode` | EditMode-тесты формул, каталога, переводов и префабов, только Editor | Core, Gameplay, Test Runner |
 | `Hunter.Tests.PlayMode` | `Assets/Hunter/Tests/PlayMode` | PlayMode-тесты систем на изолированном `World` и локализации UI | Core, Gameplay, Presentation, Entities, Burst, Collections, Mathematics, Transforms, Test Runner |
@@ -138,7 +138,9 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 | `MainMenu` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `MainMenuController` | Префаб `Prefabs/UI/MainMenu.prefab`: заголовок, четыре кнопки и окно настроек |
 | `EventSystem` | `EventSystem`, `InputSystemUIInputModule` | Клики и навигация uGUI; действия берутся из `Assets/Settings/InputSystem_Actions.inputactions` |
 
-Кнопки меню: «Новая игра» загружает `Gameplay`, «Настройки» открывает окно `SettingsPanel`, «Выход» закрывает игру (в редакторе останавливает Play Mode); «Загрузить игру» — заглушка с `interactable = false`. Вёрстка меню хранится в префабе, `MainMenuController` только подписывается на кнопки. Настройки (громкости, разрешение, режим окна и язык) читаются до загрузки сцены из файла `persistentDataPath/Saves/settings.json` через `Zeph1rrGameBase`; язык интерфейса сразу применяется к подписям `LocalizedText` из `Resources/translations.json`.
+Кнопки меню: «Новая игра» открывает окно имени персонажа (`Prefabs/UI/CharacterNameScreen.prefab`), «Загрузить игру» — окно четырёх слотов (`Prefabs/UI/LoadGameScreen.prefab`), «Настройки» открывает окно `SettingsPanel`, «Выход» закрывает игру (в редакторе останавливает Play Mode). Оба окна — отдельные префабы, которые `MainMenuController` создаёт в `Awake` выключенными. Вёрстка меню хранится в префабе, `MainMenuController` только подписывается на кнопки. Настройки (громкости, разрешение, режим окна и язык) читаются до загрузки сцены из файла `persistentDataPath/Saves/settings.json` через `Zeph1rrGameBase`; язык интерфейса сразу применяется к подписям `LocalizedText` из `Resources/translations.json`.
+
+«Загрузить игру» активна, только если хотя бы один слот читается: окно показывает имя персонажа, номер охоты и время сохранения, а повреждённый файл помечает явно. Подтверждённое имя из окна имени создаёт новый забег в первом свободном слоте; если заняты все четыре, окно загрузки открывается в режиме замены и просит выбрать слот. Первая охота после этого начинается сразу, без Племени.
 
 ### 4.2 Охота
 
@@ -154,7 +156,23 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 
 `HUD` — Screen Space Overlay, масштабируется от 1920×1080.
 
-Сцены зарегистрированы в `ProjectSettings/EditorBuildSettings.asset`: `MainMenu` открывается первой, `Gameplay` — второй.
+Итоговый экран охоты ведёт в Племя кнопкой «В племя»: `HuntStateSystem` переносит добычу в прогресс забега, `RunSaveSystem` пишет сейв, а `HuntSceneFlow` загружает `Tribe`. Файл `HuntResultScreen.prefab` содержит одну кнопку вместо прежних «Заново» и «Выйти в меню».
+
+### 4.3 Племя
+
+Сцена: `Assets/Hunter/Scenes/Tribe.unity`
+
+| Объект | Компоненты | Назначение |
+|---|---|---|
+| `Main Camera` | `Camera`, `AudioListener` | Ортографическая камера, тёмный фон поселения |
+| `Tribe` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `TribeController` | Префаб `Prefabs/UI/Tribe.prefab`: фон-слот, заголовок, имя охотника, четыре кнопки зданий и модальная карточка здания |
+| `EventSystem` | `EventSystem`, `InputSystemUIInputModule` | Клики и навигация uGUI |
+
+Сцена создана копированием `MainMenu.unity`, поэтому камера и `EventSystem` совпадают с меню. `TribeController` читает имя и прогресс из ECS-сущности забега через `RunStateFactory.CreateSnapshot`. Кнопки зданий собраны сеткой 1920×1080: Ворота поселения загружают `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, Шатёр охотника и Большой костёр показывают заглушки. Клик по зданию открывает карточку; Esc и кнопка «Закрыть» её закрывают. Арт поселения и зданий — пустые Image-слоты, которые заполняются спрайтами без правки кода.
+
+Действия и ключи зданий собраны в `Presentation/Tribe/TribeBuildingCatalog.cs`, ссылки кнопки хранит `Presentation/Tribe/TribeBuildingButton.cs`. Сетка и карточка — временная вёрстка этапа 2: художник заменяет фоны, спрайты и расставляет здания в редакторе.
+
+Сцены зарегистрированы в `ProjectSettings/EditorBuildSettings.asset`: `MainMenu` открывается первой, `Gameplay` — второй, `Tribe` — третьей.
 
 ---
 
@@ -180,6 +198,8 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 - Состав врагов задаётся каталогом `EnemyCatalog` (`ScriptableObject`); если ассет не назначен, используется встроенный каталог `EnemyCatalog.CreateDefault()`.
 - Значения, которые должны настраиваться в редакторе, дублируются в `[SerializeField]` у `GameplayBootstrap`.
 - Тексты интерфейса хранятся только в `Assets/Hunter/Resources/translations.json`; код и префабы ссылаются на них по ключам. Пользовательские настройки хранятся в файле `persistentDataPath/Saves/settings.json` (`GameSettingsData`), а не в `PlayerPrefs`.
+- Прогресс забега живёт в ECS-сущности с `RunStateTag` (`RunProgress`, `RunStatistics`, буферы зданий и улучшений) и пишется в отдельный бинарный файл `persistentDataPath/Saves/<Base64url имени>` без расширения. Формат и правила — `Hunter.Core.Progress` (`RunSaveFormat`, `RunSaveStorage`, `RunRules`); файл настроек этим форматом не затрагивается, а файлы с расширением (`settings.json`, `*.tmp`) при чтении слотов пропускаются.
+- Добыча охоты — два ресурса в `ResourceWallet`: Припасы (`Value`) и Реликвии (`RelicValue`). В прогресс забега они переносятся при завершении охоты.
 - Игровые правила и баланс фиксируются в `docs/Ru/Design/`.
 
 ### 5.4 Authoring
@@ -218,6 +238,9 @@ Assets/Hunter/
     TrainingDummy.prefab
   Prefabs/UI/
     MainMenu.prefab
+    CharacterNameScreen.prefab
+    LoadGameScreen.prefab
+    Tribe.prefab
     Gameplay/
       HuntStartScreen.prefab
       HuntResultScreen.prefab
@@ -228,6 +251,7 @@ Assets/Hunter/
   Scenes/
     MainMenu.unity
     Gameplay.unity
+    Tribe.unity
   Scripts/
     Core/
       GameplayConstants.cs
@@ -243,6 +267,13 @@ Assets/Hunter/
       ViewIds.cs
       UpgradeCatalog.cs
       UpgradeDefinition.cs
+      Progress/
+        BuildingId.cs
+        RunRules.cs
+        RunSnapshot.cs
+        RunSaveFormat.cs
+        RunSaveSlot.cs
+        RunSaveStorage.cs
       Localization/
         LocalizationData.cs
         LocalizationTable.cs
@@ -250,6 +281,8 @@ Assets/Hunter/
     Gameplay/
       Bootstrap/GameplayBootstrap.cs
       Bootstrap/DebugStartWaveArgument.cs
+      Bootstrap/HuntWorldCleaner.cs
+      Bootstrap/RunStateFactory.cs
       Components/
         ArenaComponents.cs
         CombatComponents.cs
@@ -260,6 +293,7 @@ Assets/Hunter/
         PickupComponents.cs
         PlayerComponents.cs
         ProjectileComponents.cs
+        RunComponents.cs
         ViewComponents.cs
       Spawning/EnemyFactory.cs
       Effects/MeleeEffectBuffer.cs
@@ -288,11 +322,19 @@ Assets/Hunter/
       Diagnostics/RangeIndicatorOverlay.cs
       Diagnostics/WalletLogSystem.cs
       Input/InputBridge.cs
+      Menu/CharacterNameScreenController.cs
       Menu/HuntSceneFlow.cs
+      Menu/LoadGameScreenController.cs
+      Menu/LoadSlotCardView.cs
       Menu/MainMenuController.cs
       Menu/GameSettings.cs
       Menu/GameSettingsData.cs
       Menu/SettingsPanelController.cs
+      Progress/RunSaveSystem.cs
+      Progress/RunSession.cs
+      Tribe/TribeBuildingButton.cs
+      Tribe/TribeBuildingCatalog.cs
+      Tribe/TribeController.cs
       UI/HudController.cs
       UI/HuntScreenSystem.cs
       UI/HuntScreenPrefabRegistry.cs

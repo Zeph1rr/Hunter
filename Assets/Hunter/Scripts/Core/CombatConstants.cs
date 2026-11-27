@@ -122,7 +122,9 @@ namespace Hunter.Core
         public const float ProjectileRadius = 0.22f;
         public const float ProjectileCooldown = 3.4f;
         public const int DangerValue = 20;
-        public const int DropAmount = 12;
+
+        /// <summary>Сколько Припасов выпадает из босса; Реликвии считаются отдельно.</summary>
+        public const int DropAmount = 10;
 
         /// <summary>Номер первой фазы босса.</summary>
         public const int FirstPhase = 1;
@@ -171,8 +173,11 @@ namespace Hunter.Core
         /// <summary>Масштаб представления предмета.</summary>
         public const float ViewScale = 0.35f;
 
-        /// <summary>Цвет представления предмета. Общий для всех ресурсов MVP.</summary>
+        /// <summary>Цвет представления Припасов.</summary>
         public static readonly Color Tint = new Color(0.42f, 0.9f, 0.55f, 1f);
+
+        /// <summary>Цвет представления Реликвий: холодный синий, чтобы отличать от Припасов.</summary>
+        public static readonly Color RelicTint = new Color(0.5f, 0.75f, 1f, 1f);
 
         /// <summary>Шанс, что вместе с ресурсами из врага выпадет лечебный предмет.</summary>
         public const float HealChance = 0.05f;

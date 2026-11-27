@@ -36,7 +36,7 @@ namespace Hunter.Presentation.UI
         private const string ExitTitleKey = "hunt.result.exited";
         private const string ResultResourcesKey = "hunt.result.resources";
         private const string ResultWavesKey = "hunt.result.waves";
-        private const string MainMenuMessage = "[HuntUI] кнопка: выйти в меню";
+        private const string TribeButtonMessage = "[HuntUI] кнопка: в племя";
         private const string MissingRegistryMessage =
             "HuntScreenSystem: не назначен HuntScreenPrefabRegistry, экраны охоты не будут показаны.";
         private const string MissingScreenPrefabFormat =
@@ -47,8 +47,6 @@ namespace Hunter.Presentation.UI
             "[HuntUI] EventSystem={0}, модуль={1}, клик мышью={2}, клавиатура={3}";
         private const string StartButtonMessage = "[HuntUI] кнопка: старт";
         private const string StartInputMessage = "[HuntUI] ввод: старт";
-        private const string RestartButtonMessage = "[HuntUI] кнопка: перезапуск";
-        private const string RestartInputMessage = "[HuntUI] ввод: перезапуск";
         private const string PointerDiagnosticsFormat =
             "[HuntUI] клик: попаданий рейкаста={0}, верхний={1}, над кнопкой={2}, точка=({3:0},{4:0})";
         private const string CanvasDiagnosticsFormat =
@@ -199,7 +197,7 @@ namespace Hunter.Presentation.UI
         /// Обрабатывает экран напрямую через Input System по геометрии кнопок.
         /// uGUI-события продублированы, но клики не зависят от EventSystem:
         /// в этой сцене модуль ввода не доставляет pointer-события.
-        /// На итоговом экране две кнопки: «Заново» и «Выйти в меню».
+        /// На итоговом экране одна кнопка: «В племя».
         /// </summary>
         private void HandleConfirmInput(bool showStart, bool showResult)
         {
@@ -209,16 +207,13 @@ namespace Hunter.Presentation.UI
             }
 
             var startButton = _startView != null ? _startView.StartButton : null;
-            var restartButton = _resultView != null ? _resultView.RestartButton : null;
-            var menuButton = _resultView != null ? _resultView.MenuButton : null;
+            var tribeButton = _resultView != null ? _resultView.TribeButton : null;
 
             var overStart = showStart && IsPointerOver(startButton);
-            var overRestart = showResult && IsPointerOver(restartButton);
-            var overMenu = showResult && IsPointerOver(menuButton);
+            var overTribe = showResult && IsPointerOver(tribeButton);
 
             UpdateButtonTint(startButton, showStart, overStart);
-            UpdateButtonTint(restartButton, showResult, overRestart);
-            UpdateButtonTint(menuButton, showResult, overMenu);
+            UpdateButtonTint(tribeButton, showResult, overTribe);
 
             var shownAt = showResult ? _resultShownAt : _startShownAt;
             if (UnityEngine.Time.unscaledTime - shownAt < ConfirmGuardSeconds)
@@ -228,25 +223,17 @@ namespace Hunter.Presentation.UI
 
             var clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
-            if (clicked && overMenu)
+            if (clicked && overTribe)
             {
                 LogPointerDiagnostics();
-                RequestMainMenu();
+                RequestTribe();
                 return;
             }
 
-            if (clicked && (overStart || overRestart))
+            if (clicked && overStart)
             {
                 LogPointerDiagnostics();
-                if (showStart)
-                {
-                    RequestStart(isButton: true);
-                }
-                else
-                {
-                    RequestRestart(isButton: true);
-                }
-
+                RequestStart(isButton: true);
                 return;
             }
 
@@ -261,7 +248,7 @@ namespace Hunter.Presentation.UI
             }
             else
             {
-                RequestRestart(isButton: false);
+                RequestTribe();
             }
         }
 
@@ -740,8 +727,13 @@ namespace Hunter.Presentation.UI
             var wave = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.BetweenWaves
                 ? hunt.PendingWaveNumber
                 : hunt.WaveNumber;
-            var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            var value = LocalizationService.Format(StatusKey, wave, hunt.TotalWaves, resources);
+            var wallet = SystemAPI.TryGetSingleton<ResourceWallet>(out var collected) ? collected : default;
+            var value = LocalizationService.Format(
+                StatusKey,
+                wave,
+                hunt.TotalWaves,
+                wallet.Value,
+                wallet.RelicValue);
 
             if (_statusText.text != value)
             {
@@ -831,9 +823,9 @@ namespace Hunter.Presentation.UI
                 return _startView.StartButton.Rect;
             }
 
-            if (_resultPanel != null && _resultPanel.activeSelf && _resultView != null && _resultView.RestartButton != null)
+            if (_resultPanel != null && _resultPanel.activeSelf && _resultView != null && _resultView.TribeButton != null)
             {
-                return _resultView.RestartButton.Rect;
+                return _resultView.TribeButton.Rect;
             }
 
             return null;
@@ -920,8 +912,11 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            _resultView.Resources.text = LocalizationService.Format(ResultResourcesKey, resources);
+            var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet : default;
+            _resultView.Resources.text = LocalizationService.Format(
+                ResultResourcesKey,
+                resources.Value,
+                resources.RelicValue);
         }
 
         /// <summary>Обработчик кнопки стартового экрана.</summary>
@@ -930,23 +925,17 @@ namespace Hunter.Presentation.UI
             RequestStart(isButton: true);
         }
 
-        /// <summary>Обработчик кнопки итогового экрана.</summary>
-        private void OnRestartButtonClicked()
+        /// <summary>Обработчик кнопки «В племя» на итоговом экране.</summary>
+        private void OnTribeButtonClicked()
         {
-            RequestRestart(isButton: true);
-        }
-
-        /// <summary>Обработчик кнопки «Выйти в меню» на итоговом экране.</summary>
-        private void OnMenuButtonClicked()
-        {
-            RequestMainMenu();
+            RequestTribe();
         }
 
         /// <summary>
-        /// Ставит запрос возврата в главное меню. Сцену загружает HuntSceneFlow,
+        /// Ставит запрос перехода в Племя. Сцену загружает HuntSceneFlow,
         /// потому что ECS-система не должна менять сцену напрямую.
         /// </summary>
-        private void RequestMainMenu()
+        private void RequestTribe()
         {
             if (_huntQuery.IsEmptyIgnoreFilter)
             {
@@ -956,28 +945,23 @@ namespace Hunter.Presentation.UI
             var huntEntity = _huntQuery.GetSingletonEntity();
             var state = EntityManager.GetComponentData<HuntState>(huntEntity);
 
-            if (state.MenuRequested)
+            if (state.TribeRequested)
             {
                 return;
             }
 
-            state.MenuRequested = true;
+            state.TribeRequested = true;
             EntityManager.SetComponentData(huntEntity, state);
-            Debug.Log(MainMenuMessage);
+            Debug.Log(TribeButtonMessage);
         }
 
         private void RequestStart(bool isButton)
         {
-            SetRequest(isStart: true, isButton: isButton);
+            SetRequest(isButton);
         }
 
-        private void RequestRestart(bool isButton)
-        {
-            SetRequest(isStart: false, isButton: isButton);
-        }
-
-        /// <summary>Ставит request-флаг в HuntState, не меняя остальные поля.</summary>
-        private void SetRequest(bool isStart, bool isButton)
+        /// <summary>Ставит request-флаг старта в HuntState, не меняя остальные поля.</summary>
+        private void SetRequest(bool isButton)
         {
             if (_huntQuery.IsEmptyIgnoreFilter)
             {
@@ -988,25 +972,15 @@ namespace Hunter.Presentation.UI
             var state = EntityManager.GetComponentData<HuntState>(huntEntity);
 
             // Кнопка и прямой опрос ввода могут сработать в одном кадре: запрос ставим один раз.
-            if (isStart ? state.StartRequested : state.RestartRequested)
+            if (state.StartRequested)
             {
                 return;
             }
 
-            if (isStart)
-            {
-                state.StartRequested = true;
-            }
-            else
-            {
-                state.RestartRequested = true;
-            }
-
+            state.StartRequested = true;
             EntityManager.SetComponentData(huntEntity, state);
 
-            Debug.Log(isStart
-                ? (isButton ? StartButtonMessage : StartInputMessage)
-                : (isButton ? RestartButtonMessage : RestartInputMessage));
+            Debug.Log(isButton ? StartButtonMessage : StartInputMessage);
         }
 
         /// <summary>
@@ -1165,16 +1139,10 @@ namespace Hunter.Presentation.UI
                 startButton.Button.onClick.AddListener(OnStartButtonClicked);
             }
 
-            var restartButton = _resultView != null ? _resultView.RestartButton : null;
-            if (restartButton != null && restartButton.Button != null)
+            var tribeButton = _resultView != null ? _resultView.TribeButton : null;
+            if (tribeButton != null && tribeButton.Button != null)
             {
-                restartButton.Button.onClick.AddListener(OnRestartButtonClicked);
-            }
-
-            var menuButton = _resultView != null ? _resultView.MenuButton : null;
-            if (menuButton != null && menuButton.Button != null)
-            {
-                menuButton.Button.onClick.AddListener(OnMenuButtonClicked);
+                tribeButton.Button.onClick.AddListener(OnTribeButtonClicked);
             }
         }
 

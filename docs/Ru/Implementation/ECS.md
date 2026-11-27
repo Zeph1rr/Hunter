@@ -1,7 +1,7 @@
 # ECS-реализация
 
-Версия: v0.8  
-Обновлено: 16.11.2026
+Версия: v0.9  
+Обновлено: 26.11.2026
 
 ---
 
@@ -69,7 +69,7 @@
 | `PickupTag` | — | `Components/PickupComponents.cs` | Маркер выпавшего предмета |
 | `ResourceDrop` | `int Value` | `Components/PickupComponents.cs` | Сколько ресурсов даёт предмет |
 | `HealDrop` | `float Amount` | `Components/PickupComponents.cs` | Сколько здоровья восстанавливает предмет |
-| `ResourceWallet` | `int Value` | `Components/PickupComponents.cs` | Собранные ресурсы, синглтон |
+| `ResourceWallet` | `int Value`, `int RelicValue` | `Components/PickupComponents.cs` | Собранные Припасы и Реликвии, синглтон |
 
 ### 1.5 Enum-ы и определения
 
@@ -95,7 +95,7 @@
 
 | Компонент | Поля | Файл | Назначение |
 |---|---|---|---|
-| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `int UpgradeScreenWave`, `int UpgradeScreensLeft`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested`, `bool MenuRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
+| `HuntState` | `HuntPhase Phase`, `int WaveNumber`, `int TotalWaves`, `float PhaseTimer`, `uint RandomSeed`, `int BossWaveInterval`, `bool WaveGenerationPending`, `uint UpgradeSeed`, `int PendingWaveNumber`, `int UpgradeScreenWave`, `int UpgradeScreensLeft`, `bool UpgradeGenerationPending`, `int SelectedUpgradeIndex`, `bool UpgradeChoiceRequested`, `bool StartRequested`, `bool RestartRequested`, `bool ExitRequested`, `bool ContinueRequested`, `bool TribeRequested` | `Components/HuntComponents.cs` | Синглтон состояния охоты и request-флаги UI |
 | `HuntWaveState` | `int AliveEnemies`, `int QueuedEnemies`, `int TotalEnemies`, `float SpawnTimer` | `Components/HuntComponents.cs` | Счётчики текущей волны |
 | `SpawnQueue` | `EnemyId Id` | `Components/HuntComponents.cs` | Буфер-очередь состава волны |
 | `UpgradeChoices` | `UpgradeId Id` | `Components/HuntComponents.cs` | Буфер из трёх вариантов улучшения для текущего экрана выбора |
@@ -116,7 +116,19 @@
 - `UpgradeChoiceRequested` — UI просит применить выбранное улучшение;
 - `ContinueRequested` — UI экрана решения просит продолжить охоту;
 - `ExitRequested` — выход из охоты (кнопка экрана решения или Esc);
-- `MenuRequested` — вернуться в главное меню с итогового экрана; флаг читает `HuntSceneFlow` и загружает сцену `MainMenu`.
+- `TribeRequested` — вернуться в Племя с итогового экрана; флаг читает `HuntSceneFlow` и загружает сцену `Tribe`.
+
+### 1.7 Прогресс забега
+
+| Компонент | Поля | Файл | Назначение |
+|---|---|---|---|
+| `RunStateTag` | — | `Components/RunComponents.cs` | Маркер единственной сущности прогресса забега |
+| `RunProgress` | `FixedString32Bytes CharacterName`, `int SlotIndex`, `int HuntNumber`, `int Supplies`, `int Relics`, `int HuntsUntilCampfireEvent`, `bool SaveRequested` | `Components/RunComponents.cs` | Постоянный прогресс между охотами и флаг записи сейва |
+| `RunStatistics` | `int CompletedHunts`, `Victories`, `Defeats`, `BossesKilled` | `Components/RunComponents.cs` | Счётчики охот для будущих окон статистики |
+| `RunBuilding` | `BuildingId Id` | `Components/RunComponents.cs` | Буфер построенных зданий |
+| `RunUpgradeLevelElement` | `UpgradeId Id`, `int Level` | `Components/RunComponents.cs` | Буфер постоянных улучшений Шатра жрицы |
+
+Сущность прогресса создаёт и заменяет только `RunStateFactory` (`Bootstrap/RunStateFactory.cs`) по снимку `RunSnapshot`: меню при новой игре и загрузке слота. Имя хранится в `FixedString32Bytes`, потому что система охоты Burst-совместима и не может читать managed-строки. Сущность переживает смену сцен: `HuntWorldCleaner` удаляет только сущности охоты и намеренно не трогает `RunStateTag`.
 
 ---
 
@@ -126,7 +138,7 @@
 
 | № | Система | Тип | Порядок | Ответственность |
 |---|---|---|---|---|
-| 1 | `HuntStateSystem` | Burst | перед `WaveSpawnSystem` | Фазы охоты, старт (включая отладочный с выбранной волны), решение между волнами, применение улучшения, поражение, победа, рестарт, выдача `HuntCombatTag` |
+| 1 | `HuntStateSystem` | Burst | перед `WaveSpawnSystem` | Фазы охоты, старт (включая отладочный с выбранной волны), решение между волнами, применение улучшения, поражение, победа, рестарт, выдача `HuntCombatTag`, перенос добычи в прогресс забега при завершении |
 | 2 | `UpgradeGenerationSystem` | Burst | после `HuntStateSystem`, перед `WaveSpawnSystem` | Заполнение `UpgradeChoices` тремя вариантами для будущей волны |
 | 3 | `WaveSpawnSystem` | Burst | после `HuntStateSystem` | Генерация состава волны в `SpawnQueue` |
 | 4 | `EnemySpawnSystem` | managed | после `WaveSpawnSystem` | Создание врагов группами с интервалом |
@@ -167,8 +179,10 @@ BetweenWaves --ExitRequested--> Exited
 WaveCleared --PhaseTimer истёк, последняя волна--> Victory
 WaveCleared --Esc--> Exited
 Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
-Victory / Defeat / Exited --MenuRequested (HuntSceneFlow)--> сцена MainMenu
+Victory / Defeat / Exited --TribeRequested (HuntSceneFlow)--> сцена Tribe
 ```
+
+- Перед итоговым экраном охота рассчитывается один раз: `SettleHunt` переносит `ResourceWallet` в `RunProgress` (при `Defeat` остаётся `RunRules.DefeatResourcePercent` = 75%), увеличивает `HuntNumber`, уменьшает счётчик охот до события у костра и обновляет `RunStatistics`, после чего ставит `RunProgress.SaveRequested`. Записывает файл `RunSaveSystem` в `PresentationSystemGroup`.
 
 - Выбор улучшения показывается перед каждой волной, включая первую. Пока идёт выбор, `HuntCombatTag` снят, поэтому движение, атака, AI и снаряды не тикают — это и есть пауза симуляции.
 - Начиная со второй волны перед выбором улучшения открывается `BetweenWaves`: игрок решает, остаться в охоте (кнопка «Остаться», Space или Enter) или выйти (кнопка «Выйти из охоты» или Esc). Улучшения в этой фазе ещё не генерируются — буфер `UpgradeChoices` заполняется только после `ContinueRequested`. Порог задаёт `HuntDefaults.DecisionMinWave = 2`.
@@ -176,7 +190,7 @@ Victory / Defeat / Exited --MenuRequested (HuntSceneFlow)--> сцена MainMenu
 - Стартовый экран показывает фазу `Preparing`, итоговый — `Victory`, `Defeat` и `Exited`.
 - Выход по Esc работает в `UpgradeSelection`, `WaveCleared` и `BetweenWaves`: побег во время волны — после MVP.
 - Рестарт удаляет волновых врагов, снаряды и дроп, сбрасывает улучшения по `PlayerBaseStats`, лечит игрока, переносит его в центр, обнуляет кошелёк и открывает выбор улучшения для первой волны.
-- Возврат в меню не меняет фазу: `HuntScreenSystem` ставит `MenuRequested`, `HuntSceneFlow` загружает `MainMenu`, а `MainMenuController.Awake` удаляет все сущности охоты перед следующей игрой.
+- Возврат в Племя не меняет фазу: `HuntScreenSystem` ставит `TribeRequested`, `HuntSceneFlow` загружает `Tribe`, а `GameplayBootstrap` перед следующей охотой удаляет все сущности охоты через `HuntWorldCleaner` и создаёт мир заново. Сущность прогресса забега остаётся.
 
 ### 2.1.1 Отладочный старт
 
@@ -379,8 +393,8 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
   - возвращает сущность в `SpawnPosition`;
   - сбрасывает подсветку;
   - удаляет `DeadTag`.
-- `DeathSystem` уничтожает врагов с `DeadTag` без `RespawnOnDeath`. Если у врага есть `DropOnDeath`, рядом с местом смерти создаётся `DropOnDeath.Count` предметов с `PickupTag`, `ResourceDrop`, `ViewId = ViewIds.Resource`, случайным разлётом `0.15…0.45` и общим цветом `PickupDefaults.Tint`. Дополнительно система бросает `PickupDefaults.HealChance` (5%) и при удаче добавляет ещё один предмет с `HealDrop`, `ViewId = ViewIds.Heal`, цветом `DropOnDeath.HealTint` и масштабом `DropOnDeath.HealScale`.
-- `PickupSystem` уничтожает предметы в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius`: ресурсы прибавляют `ResourceDrop.Value × PickupDefaults.Value` в `ResourceWallet`, лечебные предметы увеличивают `Health.Current` на `HealDrop.Amount` с ограничением по `Health.Max`.
+- `DeathSystem` уничтожает врагов с `DeadTag` без `RespawnOnDeath`. Если у врага есть `DropOnDeath`, рядом с местом смерти создаётся `DropOnDeath.Count` предметов с `PickupTag`, `ResourceDrop`, `ViewId = ViewIds.Resource`, случайным разлётом `0.15…0.45` и общим цветом `PickupDefaults.Tint`. Босс дополнительно роняет `RunRules.BossSupplyDrop` Припасов и `RunRules.BossRelicDrop` Реликвий отдельными предметами с цветом `PickupDefaults.RelicTint`. Дополнительно система бросает `PickupDefaults.HealChance` (5%) и при удаче добавляет ещё один предмет с `HealDrop`, `ViewId = ViewIds.Heal`, цветом `DropOnDeath.HealTint` и масштабом `DropOnDeath.HealScale`.
+- `PickupSystem` уничтожает предметы в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius`: Припасы прибавляют `ResourceDrop.Value × PickupDefaults.Value` в `ResourceWallet.Value`, Реликвии — `ResourceDrop.RelicValue` в `ResourceWallet.RelicValue`, лечебные предметы увеличивают `Health.Current` на `HealDrop.Amount` с ограничением по `Health.Max`.
 - Смерть игрока не завершает охоту мгновенно: `HuntStateSystem` видит, что нет живой сущности с `PlayerTag`, и переводит фазу в `Defeat`. Отдельного респавна игрока нет.
 
 ---
@@ -403,6 +417,7 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
 | Босс и его вторая фаза | `Core/CombatConstants.cs`, класс `BossDefaults` |
 | Снаряды и ресурсы | `Core/CombatConstants.cs`, классы `ProjectileDefaults`, `PickupDefaults` |
 | Время и лимит событий показа коллайдеров удара | `Core/CombatConstants.cs`, класс `MeleeEffectDefaults` |
+| Дроп босса и правила прогресса забега | `Core/Progress/RunRules.cs`, класс `RunRules` |
 | Настройка в инспекторе | `[SerializeField]` в `GameplayBootstrap` |
 
 Игровые значения и их обоснование — в `docs/Ru/Design/Character.md`, `docs/Ru/Design/Combat.md` и `docs/Ru/Design/Enemy.md`.
@@ -428,7 +443,8 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
 - Призыв босса всегда создаёт двух снежных зверей; других существ и повторных призывов нет.
 - Спринтер не имеет элитной версии и не масштабируется отдельно от общего баланса.
 - Улучшения только временные: они накапливаются до конца охоты и сбрасываются при рестарте; постоянных наград и трат ресурсов нет.
-- `ResourceWallet` только накапливается и обнуляется при рестарте.
+- `ResourceWallet` накапливает добычу текущей охоты и обнуляется при рестарте; при завершении охоты `HuntStateSystem` переносит её в `RunProgress` и выставляет `SaveRequested`.
+- Хаб «Племя» на момент этапа 1 — заглушка: зданий, цен и постоянных улучшений в ECS ещё нет.
 - Улучшения не имеют редкости, иконок и анимаций: карточки текстовые, оформление — цветные прямоугольники.
 - Обычная атака игрока выбирает только одну основную цель; линия и снаряды игрока не реализованы.
 - Снаряды не сталкиваются с врагами, стенами и друг другом; коллизии только «снаряд — игрок».

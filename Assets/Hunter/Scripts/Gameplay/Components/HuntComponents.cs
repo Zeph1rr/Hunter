@@ -63,10 +63,10 @@ namespace Hunter.Gameplay.Components
         public bool ContinueRequested;
 
         /// <summary>
-        /// Запрос возврата в главное меню с итогового экрана.
+        /// Запрос перехода в Племя с итогового экрана.
         /// Сцену загружает HuntSceneFlow: ECS-система не меняет сцены.
         /// </summary>
-        public bool MenuRequested;
+        public bool TribeRequested;
     }
 
     /// <summary>Счётчики текущей волны.</summary>

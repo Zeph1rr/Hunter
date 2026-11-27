@@ -1,6 +1,6 @@
 using Hunter.Core;
-using Hunter.Gameplay.Components;
-using Unity.Collections;
+using Hunter.Gameplay.Bootstrap;
+using Hunter.Presentation.Progress;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -10,28 +10,76 @@ namespace Hunter.Presentation.Menu
 {
     /// <summary>
     /// Главное меню. Вёрстка живёт в префабе MainMenu, контроллер только подписывается на кнопки.
-    /// «Новая игра» загружает сцену охоты, «Настройки» открывает окно настроек,
+    /// «Новая игра» спрашивает имя персонажа и начинает первую охоту, «Загрузить игру»
+    /// открывает окно из четырёх слотов, «Настройки» открывает окно настроек,
     /// «Выход» закрывает игру (в редакторе останавливает Play Mode).
     /// </summary>
     public sealed class MainMenuController : MonoBehaviour
     {
-        private const string LoadGameStubMessage = "[MainMenu] «Загрузить игру» — заглушка";
         private const string MissingButtonMessage = "MainMenuController: не назначены кнопки меню в префабе.";
         private const string MissingSettingsMessage = "MainMenuController: не назначено окно настроек в префабе.";
+        private const string MissingNameScreenMessage =
+            "MainMenuController: не назначено окно имени персонажа в префабе.";
+        private const string MissingLoadScreenMessage =
+            "MainMenuController: не назначено окно загрузки в префабе.";
+        private const string NewRunFailedMessage =
+            "MainMenuController: не удалось создать забег, проверьте папку сохранений.";
 
         [SerializeField] private Button _newGameButton;
         [SerializeField] private Button _loadGameButton;
         [SerializeField] private Button _settingsButton;
         [SerializeField] private Button _exitButton;
         [SerializeField] private SettingsPanelController _settingsPanel;
+        [SerializeField] private CharacterNameScreenController _characterNameScreenPrefab;
+        [SerializeField] private LoadGameScreenController _loadGameScreenPrefab;
+
+        private CharacterNameScreenController _characterNameScreen;
+        private LoadGameScreenController _loadGameScreen;
+        private string _pendingCharacterName = string.Empty;
 
         private void Awake()
         {
             // Мир ECS переживает смену сцены: перед меню убираем всё, что создала прошлая охота.
+            // Прогресс забега помечен RunStateTag и под очистку не попадает.
             ClearHuntWorld();
+
+            CreateScreens();
+
+            // «Загрузить игру» активна только при наличии хотя бы одного целого слота.
+            if (_loadGameButton != null)
+            {
+                _loadGameButton.interactable = RunSession.HasLoadableSave();
+            }
 
             // Настройки и язык читаются до загрузки сцены (GameSettings.LoadOnStartup),
             // поэтому меню сразу показывает тексты на выбранном языке.
+        }
+
+        /// <summary>
+        /// Создаёт окна имени и загрузки из префабов. Они лежат поверх меню
+        /// и включаются только по нажатию соответствующих кнопок.
+        /// </summary>
+        private void CreateScreens()
+        {
+            if (_characterNameScreenPrefab != null)
+            {
+                _characterNameScreen = Instantiate(_characterNameScreenPrefab, transform, false);
+                _characterNameScreen.gameObject.SetActive(false);
+            }
+            else
+            {
+                Debug.LogError(MissingNameScreenMessage, this);
+            }
+
+            if (_loadGameScreenPrefab != null)
+            {
+                _loadGameScreen = Instantiate(_loadGameScreenPrefab, transform, false);
+                _loadGameScreen.gameObject.SetActive(false);
+            }
+            else
+            {
+                Debug.LogError(MissingLoadScreenMessage, this);
+            }
         }
 
         private void OnApplicationQuit()
@@ -51,7 +99,6 @@ namespace Hunter.Presentation.Menu
             _newGameButton.onClick.AddListener(OnNewGameClicked);
             _exitButton.onClick.AddListener(OnExitClicked);
 
-            // «Загрузить игру» пока заглушка: в префабе у неё interactable = false.
             if (_loadGameButton != null)
             {
                 _loadGameButton.onClick.AddListener(OnLoadGameClicked);
@@ -86,14 +133,113 @@ namespace Hunter.Presentation.Menu
             }
         }
 
-        private static void OnNewGameClicked()
+        private void OnNewGameClicked()
         {
-            SceneManager.LoadScene(SceneNames.Gameplay);
+            if (_characterNameScreen == null)
+            {
+                Debug.LogError(MissingNameScreenMessage, this);
+                return;
+            }
+
+            _characterNameScreen.Show(
+                OnCharacterNameConfirmed,
+                OnAllSlotsFull,
+                OnCharacterNameCancelled);
         }
 
-        private static void OnLoadGameClicked()
+        private void OnCharacterNameConfirmed(string characterName)
         {
-            Debug.Log(LoadGameStubMessage);
+            _characterNameScreen.Hide();
+
+            var slotIndex = RunSession.FindFreeSlot();
+            if (slotIndex < 0)
+            {
+                OnAllSlotsFull(characterName);
+                return;
+            }
+
+            StartNewRun(characterName, slotIndex);
+        }
+
+        private void OnAllSlotsFull(string characterName)
+        {
+            if (_loadGameScreen == null)
+            {
+                Debug.LogError(MissingLoadScreenMessage, this);
+                return;
+            }
+
+            _pendingCharacterName = characterName;
+            _characterNameScreen.Hide();
+            _loadGameScreen.Show(replaceMode: true, OnReplaceSlotChosen, OnLoadScreenCancelled);
+        }
+
+        private void OnCharacterNameCancelled()
+        {
+            _characterNameScreen.Hide();
+            _pendingCharacterName = string.Empty;
+        }
+
+        private void OnLoadGameClicked()
+        {
+            if (_loadGameScreen == null)
+            {
+                Debug.LogError(MissingLoadScreenMessage, this);
+                return;
+            }
+
+            if (!RunSession.HasLoadableSave())
+            {
+                return;
+            }
+
+            _pendingCharacterName = string.Empty;
+            _loadGameScreen.Show(replaceMode: false, OnLoadSlotChosen, OnLoadScreenCancelled);
+        }
+
+        private void OnLoadSlotChosen(int slotIndex)
+        {
+            _loadGameScreen.Hide();
+
+            if (!RunSession.TryLoadRun(slotIndex, out _))
+            {
+                return;
+            }
+
+            SceneManager.LoadScene(SceneNames.Tribe);
+        }
+
+        private void OnReplaceSlotChosen(int slotIndex)
+        {
+            _loadGameScreen.Hide();
+
+            var characterName = _pendingCharacterName;
+            _pendingCharacterName = string.Empty;
+
+            if (string.IsNullOrEmpty(characterName))
+            {
+                return;
+            }
+
+            StartNewRun(characterName, slotIndex);
+        }
+
+        private void OnLoadScreenCancelled()
+        {
+            _loadGameScreen.Hide();
+            _pendingCharacterName = string.Empty;
+            _loadGameButton.interactable = RunSession.HasLoadableSave();
+        }
+
+        private static void StartNewRun(string characterName, int slotIndex)
+        {
+            if (!RunSession.StartNewRun(characterName, slotIndex))
+            {
+                Debug.LogError(NewRunFailedMessage);
+                return;
+            }
+
+            SceneManager.LoadScene(SceneNames.Gameplay);
         }
 
         private void OnSettingsClicked()
@@ -119,7 +265,7 @@ namespace Hunter.Presentation.Menu
 
         /// <summary>
         /// Удаляет сущности охоты, чтобы GameplayBootstrap создал мир заново.
-        /// Запрос охватывает все маркеры и синглтоны, которые появляются в сцене Gameplay.
+        /// Прогресс забега помечен RunStateTag и под очистку не попадает.
         /// </summary>
         private static void ClearHuntWorld()
         {
@@ -129,30 +275,7 @@ namespace Hunter.Presentation.Menu
                 return;
             }
 
-            using var query = world.EntityManager.CreateEntityQuery(new EntityQueryDesc
-            {
-                Any = new[]
-                {
-                    ComponentType.ReadOnly<HuntState>(),
-                    ComponentType.ReadOnly<ArenaBounds>(),
-                    ComponentType.ReadOnly<ResourceWallet>(),
-                    ComponentType.ReadOnly<DamageRequests>(),
-                    ComponentType.ReadOnly<MeleeAttackEffects>(),
-                    ComponentType.ReadOnly<PlayerTag>(),
-                    ComponentType.ReadOnly<EnemyTag>(),
-                    ComponentType.ReadOnly<ProjectileTag>(),
-                    ComponentType.ReadOnly<PickupTag>()
-                }
-            });
-
-            if (query.IsEmptyIgnoreFilter)
-            {
-                return;
-            }
-
-            var entities = query.ToEntityArray(Allocator.Temp);
-            world.EntityManager.DestroyEntity(entities);
-            entities.Dispose();
+            HuntWorldCleaner.Clear(world.EntityManager);
         }
     }
 }

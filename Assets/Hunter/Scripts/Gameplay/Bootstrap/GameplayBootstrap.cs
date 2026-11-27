@@ -51,6 +51,10 @@ namespace Hunter.Gameplay.Bootstrap
             }
 
             var entityManager = world.EntityManager;
+
+            // Сцена охоты могла загрузиться из Племени: остатки прошлой охоты нужно убрать.
+            HuntWorldCleaner.Clear(entityManager);
+
             CreateArena(entityManager);
             CreateDamageRequests(entityManager);
             CreateMeleeEffects(entityManager);

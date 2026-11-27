@@ -6078,6 +6078,8 @@ MonoBehaviour:
   _settingsButton: {fileID: 7438987923326836121}
   _exitButton: {fileID: 8954497365133010055}
   _settingsPanel: {fileID: 1380949508030194593}
+  _characterNameScreenPrefab: {fileID: 8154884672338226649, guid: 736c9cd97e5c7724e8cecac20bcf7267, type: 3}
+  _loadGameScreenPrefab: {fileID: 252919866094302229, guid: eb06bddc92d246240962445c3039129d, type: 3}
 --- !u!1 &7487834442162821120
 GameObject:
   m_ObjectHideFlags: 0
