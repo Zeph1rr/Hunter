@@ -476,14 +476,14 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 
 ```
 Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
-  Background      — Image-слот под арт поселения
+  Background      — арт поселения: Images/UI/Tribe/camp_base.png
   Title           — ключ tribe.title
   Hunter          — «Охотник: <имя>», заполняет контроллер из RunProgress
-  Buildings       — сетка 1920×1080 из четырёх кнопок TribeBuildingButton
-    VillageGate   — Icon (слот под спрайт) и Label (tribe.building.village_gate)
-    RockGate      — Icon и Label (tribe.building.rock_gate)
-    GreatCampfire — Icon и Label (tribe.building.great_campfire)
-    HunterTent    — Icon и Label (tribe.building.hunter_tent)
+  Buildings       — слой на весь экран, здания стоят прямо на фоне
+    VillageGate   — спрайт wall_door
+    RockGate      — спрайт cliff_door
+    GreatCampfire — спрайт firepit_border
+    HunterTent    — спрайт huts/hut1
   BuildingCard    — выключенная модальная карточка
     Overlay
     Panel
@@ -494,9 +494,10 @@ Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
       CloseButton     — ключ common.close
 ```
 
+- Кнопка здания — это один `Image` (он же слот под спрайт) с `Button` и `TribeBuildingButton`; подписи и панели нет, название показывает карточка. Положение и размер кнопок задаются в редакторе и кодом не используются.
 - `TribeController.Start` читает снимок забега через `RunStateFactory.CreateSnapshot`; если сущности забега нет (сцена открыта напрямую в редакторе), имя показывается как «—».
 - Кнопки зданий подписываются в `OnEnable`, отписываются в `OnDisable`; нажатие открывает карточку, Esc и «Закрыть» её закрывают и снимают выбор.
 - Действие карточки задаёт `TribeBuildingCatalog.GetAction`: Ворота поселения ведут в `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, при ошибке показывают ключ `tribe.card.save_failed`; Шатёр охотника и Большой костёр показывают тексты-заглушки без основной кнопки.
-- Смена языка перерисовывает имя, подписи зданий (`LocalizedText`) и открытую карточку.
-- Арт этапа 2 не входит: фон и `Icon`-слоты — пустые `Image`, сетка временная. Спрайты и раскладку зданий задаёт художник в редакторе без правки кода.
+- Смена языка перерисовывает имя и открытую карточку; заголовок сцены — `LocalizedText` с ключом `tribe.title`.
+- Арт: фон поселения — `Images/UI/Tribe/camp_base.png`, здания — `wall_door`, `cliff_door`, `firepit_border` и `huts/hut1`. Спрайты, положение и размер кнопок задаются в редакторе и кодом не используются, поэтому здания можно переставлять и заменять арт без правки кода.
 - Сцена не создаёт свою ECS-сущность прогресса и не пишет сейв: это делают меню (`RunSession`) и завершение охоты (`RunSaveSystem`); исключение — «Сохранить и выйти» через Ворота в скале.
