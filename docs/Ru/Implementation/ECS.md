@@ -123,7 +123,7 @@
 | Компонент | Поля | Файл | Назначение |
 |---|---|---|---|
 | `RunStateTag` | — | `Components/RunComponents.cs` | Маркер единственной сущности прогресса забега |
-| `RunProgress` | `FixedString32Bytes CharacterName`, `int SlotIndex`, `int HuntNumber`, `int Supplies`, `int Relics`, `int HuntsUntilCampfireEvent`, `bool SaveRequested` | `Components/RunComponents.cs` | Постоянный прогресс между охотами и флаг записи сейва |
+| `RunProgress` | `FixedString32Bytes CharacterName`, `int SlotIndex`, `int HuntNumber`, `int Supplies`, `int Relics`, `int HuntsUntilCampfireEvent`, `int LastBuildHuntNumber`, `bool SaveRequested` | `Components/RunComponents.cs` | Постоянный прогресс между охотами и флаг записи сейва; `LastBuildHuntNumber` — номер охоты последней постройки, ограничивает один проект за охоту |
 | `RunStatistics` | `int CompletedHunts`, `Victories`, `Defeats`, `BossesKilled` | `Components/RunComponents.cs` | Счётчики охот для будущих окон статистики |
 | `RunBuilding` | `BuildingId Id` | `Components/RunComponents.cs` | Буфер построенных зданий |
 | `RunUpgradeLevelElement` | `UpgradeId Id`, `int Level` | `Components/RunComponents.cs` | Буфер постоянных улучшений Шатра жрицы |

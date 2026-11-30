@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Hunter.Gameplay.Systems;
 using Unity.Entities;
@@ -128,32 +129,34 @@ namespace Hunter.Gameplay.Bootstrap
 
         private void CreatePlayer(EntityManager entityManager)
         {
+            // Постоянные улучшения жрицы прибавляются к стартовым характеристикам.
+            var stats = CreatePermanentStats(entityManager);
             var playerEntity = entityManager.CreateEntity();
 
             entityManager.AddComponentData(playerEntity, new PlayerTag());
-            entityManager.AddComponentData(playerEntity, new MoveSpeed { Value = _playerMoveSpeed });
+            entityManager.AddComponentData(playerEntity, new MoveSpeed { Value = stats.MoveSpeed });
             entityManager.AddComponentData(playerEntity, new PlayerInput());
             entityManager.AddComponentData(playerEntity, new PlayerBaseStats
             {
-                MaxHealth = _playerMaxHealth,
+                MaxHealth = stats.MaxHealth,
                 Damage = _playerDamage,
-                AttackCooldown = _playerAttackCooldown,
-                MoveSpeed = _playerMoveSpeed,
+                AttackCooldown = stats.AttackCooldown,
+                MoveSpeed = stats.MoveSpeed,
                 AbilityCooldown = _playerAbilityCooldown,
                 SplashRadius = _playerSplashRadius
             });
             entityManager.AddComponentData(playerEntity, new ViewId { Value = _playerViewId });
             entityManager.AddComponentData(playerEntity, new Health
             {
-                Current = _playerMaxHealth,
-                Max = _playerMaxHealth
+                Current = stats.MaxHealth,
+                Max = stats.MaxHealth
             });
-            entityManager.AddComponentData(playerEntity, new Armor { Value = _playerArmor });
+            entityManager.AddComponentData(playerEntity, new Armor { Value = stats.Armor });
             entityManager.AddComponentData(playerEntity, new AttackStats
             {
                 Damage = _playerDamage,
                 Range = _playerAttackRange,
-                Cooldown = _playerAttackCooldown,
+                Cooldown = stats.AttackCooldown,
                 Remaining = 0f,
                 Shape = AttackShape.Splash,
                 Radius = _playerSplashRadius,
@@ -170,6 +173,39 @@ namespace Hunter.Gameplay.Bootstrap
             entityManager.AddComponentData(playerEntity, new CollisionRadius { Value = _playerCollisionRadius });
             entityManager.AddComponentData(playerEntity, new HitFlash { Timer = 0f });
             entityManager.AddComponentData(playerEntity, LocalTransform.FromPosition(float3.zero));
+        }
+
+        /// <summary>
+        /// Стартовые характеристики с постоянными улучшениями Шатра жрицы.
+        /// Без сущности забега (прямой запуск сцены охоты) бонусов нет.
+        /// </summary>
+        private PermanentPlayerStats CreatePermanentStats(EntityManager entityManager)
+        {
+            var stats = new PermanentPlayerStats
+            {
+                MaxHealth = _playerMaxHealth,
+                MoveSpeed = _playerMoveSpeed,
+                AttackCooldown = _playerAttackCooldown,
+                Armor = _playerArmor
+            };
+
+            var runEntity = RunStateFactory.Find(entityManager);
+            if (runEntity == Entity.Null)
+            {
+                return stats;
+            }
+
+            var upgrades = entityManager.GetBuffer<RunUpgradeLevelElement>(runEntity, true);
+            for (var index = 0; index < upgrades.Length; index++)
+            {
+                var upgrade = upgrades[index];
+                for (var level = 0; level < upgrade.Level; level++)
+                {
+                    PriestessUpgradeRules.Apply(upgrade.Id, ref stats);
+                }
+            }
+
+            return stats;
         }
 
         /// <summary>Передаёт каталог врагов системам спавна и фаз босса.</summary>

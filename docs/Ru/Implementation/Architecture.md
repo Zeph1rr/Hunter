@@ -93,7 +93,7 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 - сущность-синглтон `ResourceWallet` для собранных ресурсов;
 - сущность `HuntState` + `HuntWaveState` + буфер `SpawnQueue`;
 - в редакторе и development-сборках — компонент `DebugStartWave` на сущности охоты: номер волны берётся из аргумента `-hunter-start-wave N`, а на стартовом экране его можно менять кнопками `−`/`+`;
-- сущность игрока со всеми боевыми компонентами;
+- сущность игрока со всеми боевыми компонентами; стартовые здоровье, скорость, кулдаун атаки и броня складываются с постоянными улучшениями Шатра жрицы (`RunUpgradeLevelElement` → `PriestessUpgradeRules.Apply`), без сущности забега бонусов нет;
 - передача `EnemyCatalog` в `EnemySpawnSystem`: волновых врагов создаёт он, а не bootstrap.
 
 Все стартовые значения задаются через `[SerializeField]`, значения по умолчанию берутся из `Hunter.Core`.
@@ -165,12 +165,14 @@ Gameplay **не знает** о Presentation. Поэтому создание с
 | Объект | Компоненты | Назначение |
 |---|---|---|
 | `Main Camera` | `Camera`, `AudioListener` | Ортографическая камера, тёмный фон поселения |
-| `Tribe` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `TribeController` | Префаб `Prefabs/UI/Tribe.prefab`: фон-слот, заголовок, имя охотника, четыре кнопки зданий и модальная карточка здания |
+| `Tribe` | `Canvas`, `CanvasScaler`, `GraphicRaycaster`, `TribeController` | Префаб `Prefabs/UI/Tribe.prefab`: фон-слот, заголовок, имя охотника, восемь кнопок зданий и модальная карточка здания |
 | `EventSystem` | `EventSystem`, `InputSystemUIInputModule` | Клики и навигация uGUI |
 
-Сцена создана копированием `MainMenu.unity`, поэтому камера и `EventSystem` совпадают с меню. `TribeController` читает имя и прогресс из ECS-сущности забега через `RunStateFactory.CreateSnapshot`. На фоне поселения стоят четыре кнопки-здания: каждая — один Image-слот под спрайт здания без подписи и панели. Ворота поселения загружают `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, Шатёр охотника и Большой костёр показывают заглушки. Клик по зданию открывает карточку; Esc и кнопка «Закрыть» её закрывают. Фон — `Images/UI/Tribe/camp_base.png`, здания — спрайты из `Images/UI/Tribe` (`wall_door`, `cliff_door`, `firepit_border`, `huts/hut1`); спрайты, положение и размер меняются в редакторе без правки кода.
+Сцена создана копированием `MainMenu.unity`, поэтому камера и `EventSystem` совпадают с меню. `TribeController` читает имя и прогресс из ECS-сущности забега через `RunStateFactory.CreateSnapshot`. На фоне поселения стоят кнопки-здания: каждая — один Image-слот под спрайт здания без подписи и панели. Ворота поселения загружают `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, Шатёр охотника и Большой костёр показывают заглушки. Клик по зданию открывает карточку; Esc и кнопка «Закрыть» её закрывают. Фон — `Images/UI/Tribe/camp_base_empty_1.1.png`, здания — спрайты из `Images/UI/Tribe` (`wall_door`, `cliff_door`, `firepit_border`, `huts/hut1`, `chief_hut`, `priest_hut`, `shaman_hut`, `wolf_hut`); спрайты, положение и размер меняются в редакторе без правки кода.
 
-Действия и ключи зданий собраны в `Presentation/Tribe/TribeBuildingCatalog.cs`, ссылки кнопки хранит `Presentation/Tribe/TribeBuildingButton.cs`. Сетка и карточка — временная вёрстка этапа 2: художник заменяет фоны, спрайты и расставляет здания в редакторе.
+Шатёр вождя и Шатёр жрицы наполняют карточку списком строк: `TribeController` создаёт копии неактивного `TribeCardRow` из префаба, поэтому высота и порядок строк не зависят от координат в коде. Шатёр вождя показывает доступные проекты (жрица, шаман, псарни) и разрешает один проект за охоту; Шатёр жрицы показывает четыре постоянных улучшения с ценой следующего уровня. Покупка и постройка списывают ресурсы в ECS, пишут сейв через `RunSession.TrySaveCurrentRun()` и сразу перерисовывают сцену, поэтому новое здание появляется на фоне без перезагрузки.
+
+Шатёр шамана и Псарни после постройки показывают заглушку до этапа 5. Действия и ключи зданий собраны в `Presentation/Tribe/TribeBuildingCatalog.cs`, правила открытия и цены — в `Core/Progress/TribeBuildingRules.cs`, улучшения жрицы — в `Core/Progress/PriestessUpgradeRules.cs` и `PriestessUpgradeCatalog.cs`. Ссылки кнопки хранит `Presentation/Tribe/TribeBuildingButton.cs`, строку карточки — `TribeCardRow.cs`.
 
 Сцены зарегистрированы в `ProjectSettings/EditorBuildSettings.asset`: `MainMenu` открывается первой, `Gameplay` — второй, `Tribe` — третьей.
 
@@ -274,6 +276,9 @@ Assets/Hunter/
         RunSaveFormat.cs
         RunSaveSlot.cs
         RunSaveStorage.cs
+        TribeBuildingRules.cs
+        PriestessUpgradeRules.cs
+        PriestessUpgradeCatalog.cs
       Localization/
         LocalizationData.cs
         LocalizationTable.cs
@@ -334,6 +339,7 @@ Assets/Hunter/
       Progress/RunSession.cs
       Tribe/TribeBuildingButton.cs
       Tribe/TribeBuildingCatalog.cs
+      Tribe/TribeCardRow.cs
       Tribe/TribeController.cs
       UI/HudController.cs
       UI/HuntScreenSystem.cs

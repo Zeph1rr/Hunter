@@ -22,6 +22,12 @@ namespace Hunter.Core
         AbilityCooldown = 4,
 
         /// <summary>Увеличение радиуса Splash-атаки.</summary>
-        SplashRadius = 5
+        SplashRadius = 5,
+
+        /// <summary>
+        /// Постоянное улучшение брони из Шатра жрицы. В пул временных улучшений
+        /// не входит: UpgradeRuleDefaults.UpgradeCount останавливается на SplashRadius.
+        /// </summary>
+        Armor = 6
     }
 }

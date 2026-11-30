@@ -20,6 +20,15 @@ namespace Hunter.Tests.EditMode
         private const int HuntNumber = 4;
         private const string CorruptedFileName = "BadName";
         private const string SettingsFileName = "settings.json";
+        private const int MagicLength = 4;
+        private const int VersionLength = sizeof(int);
+        private const int ChecksumLength = sizeof(uint);
+        private const int HeaderLength = MagicLength + VersionLength + ChecksumLength;
+        private const int LegacyVersion = 1;
+        private const uint FnvOffsetBasis = 2166136261u;
+        private const uint FnvPrime = 16777619u;
+
+        private static readonly byte[] Magic = { (byte)'H', (byte)'N', (byte)'T', (byte)'R' };
 
         private string _directory;
 
@@ -75,6 +84,7 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.Supplies, Is.EqualTo(Supplies));
             Assert.That(restored.Relics, Is.EqualTo(Relics));
             Assert.That(restored.HuntsUntilCampfireEvent, Is.EqualTo(1));
+            Assert.That(restored.LastBuildHuntNumber, Is.EqualTo(2));
             Assert.That(restored.CompletedHunts, Is.EqualTo(3));
             Assert.That(restored.Victories, Is.EqualTo(2));
             Assert.That(restored.Defeats, Is.EqualTo(1));
@@ -83,6 +93,26 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
             Assert.That(restored.Upgrades[1].UpgradeId, Is.EqualTo((int)Hunter.Core.UpgradeId.MaxHealth));
             Assert.That(restored.Upgrades[1].Level, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void RunSaveFormat_ReadsVersionOneWithoutBuildHuntNumber()
+        {
+            var current = RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot));
+            var payloadLength = current.Length - HeaderLength - sizeof(int);
+            var payload = new byte[payloadLength];
+            Array.Copy(current, HeaderLength, payload, 0, payloadLength);
+
+            var legacy = new byte[HeaderLength + payloadLength];
+            Array.Copy(Magic, 0, legacy, 0, MagicLength);
+            BitConverter.GetBytes(LegacyVersion).CopyTo(legacy, MagicLength);
+            BitConverter.GetBytes(ComputeChecksum(payload)).CopyTo(legacy, MagicLength + VersionLength);
+            Array.Copy(payload, 0, legacy, HeaderLength, payloadLength);
+
+            Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
+            Assert.That(restored.CharacterName, Is.EqualTo(FirstName));
+            Assert.That(restored.LastBuildHuntNumber, Is.Zero);
+            Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
         }
 
         [Test]
@@ -193,6 +223,7 @@ namespace Hunter.Tests.EditMode
             snapshot.Supplies = Supplies;
             snapshot.Relics = Relics;
             snapshot.HuntsUntilCampfireEvent = 1;
+            snapshot.LastBuildHuntNumber = 2;
             snapshot.CompletedHunts = 3;
             snapshot.Victories = 2;
             snapshot.Defeats = 1;
@@ -202,6 +233,19 @@ namespace Hunter.Tests.EditMode
             snapshot.Upgrades.Add(new RunUpgradeLevel { UpgradeId = (int)Hunter.Core.UpgradeId.Damage, Level = 1 });
             snapshot.Upgrades.Add(new RunUpgradeLevel { UpgradeId = (int)Hunter.Core.UpgradeId.MaxHealth, Level = 2 });
             return snapshot;
+        }
+
+        /// <summary>FNV-1a по полезным данным: тем же алгоритмом пользуется формат сейва.</summary>
+        private static uint ComputeChecksum(byte[] payload)
+        {
+            var hash = FnvOffsetBasis;
+            for (var index = 0; index < payload.Length; index++)
+            {
+                hash ^= payload[index];
+                hash *= FnvPrime;
+            }
+
+            return hash;
         }
     }
 }

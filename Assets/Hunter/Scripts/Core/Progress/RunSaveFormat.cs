@@ -12,7 +12,13 @@ namespace Hunter.Core.Progress
     public static class RunSaveFormat
     {
         /// <summary>Текущая версия формата. При изменении состава полей увеличивается.</summary>
-        public const int CurrentVersion = 1;
+        public const int CurrentVersion = 2;
+
+        /// <summary>
+        /// Самая старая версия, которую ещё можно прочитать. Версия 1 не знает
+        /// о номере охоты последней постройки и читается как «в этот раз не строили».
+        /// </summary>
+        public const int MinimumSupportedVersion = 1;
 
         private const byte Magic0 = (byte)'H';
         private const byte Magic1 = (byte)'N';
@@ -132,7 +138,7 @@ namespace Hunter.Core.Progress
                 }
 
                 var version = reader.ReadInt32();
-                if (version != CurrentVersion)
+                if (version < MinimumSupportedVersion || version > CurrentVersion)
                 {
                     error = $"Версия сохранения {version} не поддерживается (нужна {CurrentVersion}).";
                     return false;
@@ -149,7 +155,7 @@ namespace Hunter.Core.Progress
 
                 using var payloadStream = new MemoryStream(payload, false);
                 using var payloadReader = new BinaryReader(payloadStream, Encoding.UTF8, true);
-                snapshot = ReadPayload(payloadReader);
+                snapshot = ReadPayload(payloadReader, version);
 
                 if (!CharacterNameRules.IsValid(snapshot.CharacterName))
                 {
@@ -253,9 +259,11 @@ namespace Hunter.Core.Progress
                 writer.Write(upgrades[index].UpgradeId);
                 writer.Write(upgrades[index].Level);
             }
+
+            writer.Write(snapshot.LastBuildHuntNumber);
         }
 
-        private static RunSnapshot ReadPayload(BinaryReader reader)
+        private static RunSnapshot ReadPayload(BinaryReader reader, int version)
         {
             var snapshot = new RunSnapshot
             {
@@ -298,6 +306,12 @@ namespace Hunter.Core.Progress
                     UpgradeId = reader.ReadInt32(),
                     Level = reader.ReadInt32()
                 });
+            }
+
+            // Поле появилось во второй версии: старые сейвы читаются как «не строили».
+            if (version >= 2)
+            {
+                snapshot.LastBuildHuntNumber = reader.ReadInt32();
             }
 
             return snapshot;

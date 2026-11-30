@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
 using Hunter.Core;
 using Hunter.Core.Localization;
 using Hunter.Core.Progress;
 using Hunter.Gameplay.Bootstrap;
+using Hunter.Gameplay.Components;
 using Hunter.Presentation.Progress;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Events;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -16,7 +19,7 @@ namespace Hunter.Presentation.Tribe
     /// <summary>
     /// Сцена поселения: кнопки зданий на фоне, модальная карточка здания и переходы.
     /// Ворота поселения ведут на охоту, Ворота в скале сохраняют забег и выходят в меню.
-    /// Шатёр охотника и Большой костёр на этом этапе показывают заглушки.
+    /// Шатёр вождя строит проекты, Шатёр жрицы покупает постоянные улучшения.
     /// </summary>
     public sealed class TribeController : MonoBehaviour
     {
@@ -26,12 +29,34 @@ namespace Hunter.Presentation.Tribe
         private const string EmptyName = "—";
         private const string NextHuntKey = "tribe.card.next_hunt";
         private const string ReadyResourcesKey = "tribe.card.ready_resources";
+        private const string ResourcesKey = "tribe.card.resources";
         private const string HunterTentStatusKey = "tribe.card.hunter_tent_status";
         private const string CampfireStatusKey = "tribe.card.campfire_status";
+        private const string ChiefTentNoProjectsKey = "tribe.card.chief_tent_no_projects";
+        private const string BuildLimitKey = "tribe.card.build_limit";
+        private const string InsufficientKey = "tribe.card.insufficient";
+        private const string ShamanTentStatusKey = "tribe.card.shaman_tent_status";
+        private const string KennelsStatusKey = "tribe.card.kennels_status";
         private const string SaveFailedKey = "tribe.card.save_failed";
         private const string HuntActionKey = "tribe.hunt";
         private const string SaveExitActionKey = "tribe.card.save_exit";
+        private const string UpgradeRowKey = "tribe.card.upgrade_row";
+        private const string ProjectRowKey = "tribe.card.project_row";
         private const char LineSeparator = '\n';
+
+        private const float DescriptionWidth = 860f;
+        private const float DescriptionNormalY = 105f;
+        private const float DescriptionNormalHeight = 170f;
+        private const float DescriptionRowsY = 145f;
+        private const float DescriptionRowsHeight = 90f;
+        private const float StatusWidth = 860f;
+        private const float StatusNormalY = -25f;
+        private const float StatusNormalHeight = 120f;
+        private const float StatusRowsY = -160f;
+        private const float StatusRowsHeight = 60f;
+        private const float RowWidth = 860f;
+        private const float RowHeight = 43f;
+        private const float RowSpacing = 3f;
 
         [SerializeField] private Text _nameText;
         [SerializeField] private TribeBuildingButton[] _buildingButtons = Array.Empty<TribeBuildingButton>();
@@ -42,7 +67,10 @@ namespace Hunter.Presentation.Tribe
         [SerializeField] private Button _cardActionButton;
         [SerializeField] private Text _cardActionLabel;
         [SerializeField] private Button _cardCloseButton;
+        [SerializeField] private RectTransform _cardRows;
+        [SerializeField] private TribeCardRow _cardRowTemplate;
 
+        private readonly List<TribeCardRow> _rows = new List<TribeCardRow>();
         private RunSnapshot _snapshot;
         private BuildingId? _openBuilding;
         private bool _saveFailed;
@@ -125,7 +153,11 @@ namespace Hunter.Presentation.Tribe
                 _cardStatus == null ||
                 _cardActionButton == null ||
                 _cardActionLabel == null ||
-                _cardCloseButton == null)
+                _cardCloseButton == null ||
+                _cardRows == null ||
+                _cardRowTemplate == null ||
+                _cardRowTemplate.Button == null ||
+                _cardRowTemplate.Label == null)
             {
                 Debug.LogError(MissingControlsMessage, this);
                 return false;
@@ -154,7 +186,7 @@ namespace Hunter.Presentation.Tribe
             }
         }
 
-        /// <summary>Перечитывает прогресс забега и обновляет подпись охотника.</summary>
+        /// <summary>Перечитывает прогресс забега, подпись охотника и видимость зданий.</summary>
         private void RefreshAll()
         {
             if (!EnsureInitialized())
@@ -168,6 +200,41 @@ namespace Hunter.Presentation.Tribe
                 : EmptyName;
 
             _nameText.text = LocalizationService.Format(NameKey, characterName);
+            RefreshBuildingButtons();
+        }
+
+        /// <summary>
+        /// В первый визит видны стартовые здания. Шатёр вождя появляется после двух охот,
+        /// остальные проекты — только после постройки.
+        /// </summary>
+        private void RefreshBuildingButtons()
+        {
+            for (var index = 0; index < _buildingButtons.Length; index++)
+            {
+                var building = _buildingButtons[index];
+                if (building != null)
+                {
+                    building.gameObject.SetActive(IsBuildingVisible(building.Id));
+                }
+            }
+        }
+
+        private bool IsBuildingVisible(BuildingId id)
+        {
+            switch (id)
+            {
+                case BuildingId.VillageGate:
+                case BuildingId.RockGate:
+                case BuildingId.GreatCampfire:
+                case BuildingId.HunterTent:
+                    return true;
+
+                case BuildingId.ChiefTent:
+                    return TribeBuildingRules.IsChiefTentUnlocked(_snapshot);
+
+                default:
+                    return TribeBuildingRules.IsBuilt(_snapshot, id);
+            }
         }
 
         private void OnBuildingClicked(TribeBuildingButton building)
@@ -190,6 +257,7 @@ namespace Hunter.Presentation.Tribe
 
         private void CloseCard()
         {
+            ClearRows();
             _openBuilding = null;
             _saveFailed = false;
 
@@ -199,7 +267,7 @@ namespace Hunter.Presentation.Tribe
             }
         }
 
-        /// <summary>Заполняет карточку текстами выбранного здания.</summary>
+        /// <summary>Заполняет карточку текстами выбранного здания и списком действий.</summary>
         private void RefreshCard()
         {
             if (_openBuilding == null || !EnsureInitialized())
@@ -207,10 +275,11 @@ namespace Hunter.Presentation.Tribe
                 return;
             }
 
+            ClearRows();
+
             var buildingId = _openBuilding.Value;
             _cardTitle.text = LocalizationService.Get(TribeBuildingCatalog.GetTitleKey(buildingId));
             _cardDescription.text = LocalizationService.Get(TribeBuildingCatalog.GetDescriptionKey(buildingId));
-            _cardStatus.text = CreateStatusText(buildingId);
 
             var action = TribeBuildingCatalog.GetAction(buildingId);
             var hasAction = action != TribeBuildingAction.None;
@@ -221,27 +290,208 @@ namespace Hunter.Presentation.Tribe
                 var actionKey = action == TribeBuildingAction.Hunt ? HuntActionKey : SaveExitActionKey;
                 _cardActionLabel.text = LocalizationService.Get(actionKey);
             }
+
+            var hasRows = FillRows(buildingId);
+            ApplyCardLayout(hasRows);
+            _cardStatus.text = CreateStatusText(buildingId, hasRows);
         }
 
-        /// <summary>Содержимое строки состояния зависит от здания и текущего забега.</summary>
-        private string CreateStatusText(BuildingId buildingId)
+        /// <summary>
+        /// Карточки со списком строк поднимают описание и опускают строку состояния,
+        /// чтобы список поместился между ними.
+        /// </summary>
+        private void ApplyCardLayout(bool hasRows)
+        {
+            var description = _cardDescription.rectTransform;
+            description.anchoredPosition = new Vector2(0f, hasRows ? DescriptionRowsY : DescriptionNormalY);
+            description.sizeDelta = new Vector2(
+                DescriptionWidth,
+                hasRows ? DescriptionRowsHeight : DescriptionNormalHeight);
+
+            var status = _cardStatus.rectTransform;
+            status.anchoredPosition = new Vector2(0f, hasRows ? StatusRowsY : StatusNormalY);
+            status.sizeDelta = new Vector2(StatusWidth, hasRows ? StatusRowsHeight : StatusNormalHeight);
+
+            _cardRows.gameObject.SetActive(hasRows);
+        }
+
+        /// <summary>Создаёт строки карточки; true, если строки есть.</summary>
+        private bool FillRows(BuildingId buildingId)
         {
             switch (buildingId)
             {
-                case BuildingId.VillageGate:
-                    return CreateVillageGateStatus();
+                case BuildingId.ChiefTent:
+                    return FillChiefTentRows();
 
-                case BuildingId.RockGate:
-                    return _saveFailed ? LocalizationService.Get(SaveFailedKey) : string.Empty;
-
-                case BuildingId.HunterTent:
-                    return LocalizationService.Get(HunterTentStatusKey);
-
-                case BuildingId.GreatCampfire:
-                    return LocalizationService.Get(CampfireStatusKey);
+                case BuildingId.PriestessTent:
+                    return FillPriestessRows();
 
                 default:
-                    return string.Empty;
+                    return false;
+            }
+        }
+
+        /// <summary>Проекты вождя: доступные по победам и ещё не построенные.</summary>
+        private bool FillChiefTentRows()
+        {
+            if (_snapshot == null)
+            {
+                return false;
+            }
+
+            var canBuild = TribeBuildingRules.CanBuildThisHunt(_snapshot);
+            var hasRows = false;
+
+            for (var index = 0; index < TribeBuildingRules.ProjectOrder.Length; index++)
+            {
+                var projectId = TribeBuildingRules.ProjectOrder[index];
+                if (!TribeBuildingRules.IsProjectAvailable(_snapshot, projectId))
+                {
+                    continue;
+                }
+
+                hasRows = true;
+                TribeBuildingRules.TryGetCost(projectId, out var supplies, out var relics);
+                var affordable = _snapshot.Supplies >= supplies && _snapshot.Relics >= relics;
+
+                var label = LocalizationService.Format(
+                    ProjectRowKey,
+                    LocalizationService.Get(TribeBuildingCatalog.GetTitleKey(projectId)),
+                    supplies,
+                    relics);
+
+                if (!canBuild)
+                {
+                    label = AppendHint(label, LocalizationService.Get(BuildLimitKey));
+                }
+                else if (!affordable)
+                {
+                    label = AppendHint(label, LocalizationService.Get(InsufficientKey));
+                }
+
+                var capturedId = projectId;
+                AddRow(label, canBuild && affordable, () => OnProjectSelected(capturedId));
+            }
+
+            return hasRows;
+        }
+
+        /// <summary>Улучшения жрицы: четыре параметра с растущей ценой.</summary>
+        private bool FillPriestessRows()
+        {
+            if (_snapshot == null)
+            {
+                return false;
+            }
+
+            var definitions = PriestessUpgradeCatalog.All;
+            for (var index = 0; index < definitions.Count; index++)
+            {
+                var definition = definitions[index];
+                var level = GetUpgradeLevel(definition.Id);
+                var cost = PriestessUpgradeRules.GetCost(level);
+                var affordable = _snapshot.Supplies >= cost;
+
+                var label = LocalizationService.Format(
+                    UpgradeRowKey,
+                    LocalizationService.Get(definition.TitleKey),
+                    LocalizationService.Get(definition.DescriptionKey),
+                    level,
+                    level + 1,
+                    cost);
+
+                if (!affordable)
+                {
+                    label = AppendHint(label, LocalizationService.Get(InsufficientKey));
+                }
+
+                var capturedId = definition.Id;
+                AddRow(label, affordable, () => OnUpgradeSelected(capturedId));
+            }
+
+            return definitions.Count > 0;
+        }
+
+        private void AddRow(string label, bool interactable, UnityAction onClick)
+        {
+            var row = Instantiate(_cardRowTemplate, _cardRows);
+            row.gameObject.SetActive(true);
+
+            // Строки идут сверху вниз: шаблон не использует LayoutGroup,
+            // поэтому положение считается от числа уже добавленных строк.
+            var rect = (RectTransform)row.transform;
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(RowWidth, RowHeight);
+            rect.anchoredPosition = new Vector2(0f, -_rows.Count * (RowHeight + RowSpacing));
+
+            row.Label.text = label;
+            row.Button.interactable = interactable;
+
+            if (interactable && onClick != null)
+            {
+                row.Button.onClick.AddListener(onClick);
+            }
+
+            _rows.Add(row);
+        }
+
+        private void ClearRows()
+        {
+            for (var index = 0; index < _rows.Count; index++)
+            {
+                var row = _rows[index];
+                if (row == null)
+                {
+                    continue;
+                }
+
+                row.gameObject.SetActive(false);
+                Destroy(row.gameObject);
+            }
+
+            _rows.Clear();
+
+            if (_cardRows != null)
+            {
+                _cardRows.gameObject.SetActive(false);
+            }
+        }
+
+        /// <summary>Текст состояния зависит от здания, забега и результата сохранения.</summary>
+        private string CreateStatusText(BuildingId buildingId, bool hasRows)
+        {
+            var prefix = _saveFailed ? LocalizationService.Get(SaveFailedKey) : string.Empty;
+
+            switch (buildingId)
+            {
+                case BuildingId.VillageGate:
+                    return Combine(prefix, CreateVillageGateStatus());
+
+                case BuildingId.RockGate:
+                    return prefix;
+
+                case BuildingId.HunterTent:
+                    return Combine(prefix, LocalizationService.Get(HunterTentStatusKey));
+
+                case BuildingId.GreatCampfire:
+                    return Combine(prefix, LocalizationService.Get(CampfireStatusKey));
+
+                case BuildingId.ChiefTent:
+                    return Combine(prefix, CreateChiefTentStatus(hasRows));
+
+                case BuildingId.PriestessTent:
+                    return Combine(prefix, CreateResourcesLine());
+
+                case BuildingId.ShamanTent:
+                    return Combine(prefix, LocalizationService.Get(ShamanTentStatusKey));
+
+                case BuildingId.Kennels:
+                    return Combine(prefix, LocalizationService.Get(KennelsStatusKey));
+
+                default:
+                    return prefix;
             }
         }
 
@@ -259,6 +509,175 @@ namespace Hunter.Presentation.Tribe
             return text +
                    LineSeparator +
                    LocalizationService.Format(ReadyResourcesKey, _snapshot.Supplies, _snapshot.Relics);
+        }
+
+        /// <summary>Текущие ресурсы и причина, по которой строить нельзя.</summary>
+        private string CreateChiefTentStatus(bool hasRows)
+        {
+            if (_snapshot == null)
+            {
+                return string.Empty;
+            }
+
+            var resources = CreateResourcesLine();
+            if (!TribeBuildingRules.CanBuildThisHunt(_snapshot))
+            {
+                return Combine(resources, LocalizationService.Get(BuildLimitKey));
+            }
+
+            if (!hasRows)
+            {
+                return Combine(resources, LocalizationService.Get(ChiefTentNoProjectsKey));
+            }
+
+            return resources;
+        }
+
+        private string CreateResourcesLine()
+        {
+            return _snapshot == null
+                ? string.Empty
+                : LocalizationService.Format(ResourcesKey, _snapshot.Supplies, _snapshot.Relics);
+        }
+
+        private int GetUpgradeLevel(UpgradeId id)
+        {
+            if (_snapshot == null)
+            {
+                return 0;
+            }
+
+            for (var index = 0; index < _snapshot.Upgrades.Count; index++)
+            {
+                var upgrade = _snapshot.Upgrades[index];
+                if (upgrade.UpgradeId == (int)id)
+                {
+                    return upgrade.Level;
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>Покупка одного уровня улучшения жрицы.</summary>
+        private void OnUpgradeSelected(UpgradeId id)
+        {
+            if (_snapshot == null)
+            {
+                return;
+            }
+
+            var level = GetUpgradeLevel(id);
+            var cost = PriestessUpgradeRules.GetCost(level);
+            if (_snapshot.Supplies < cost)
+            {
+                return;
+            }
+
+            if (!TryGetRun(out var entityManager, out var runEntity))
+            {
+                return;
+            }
+
+            var upgrades = entityManager.GetBuffer<RunUpgradeLevelElement>(runEntity);
+            var found = false;
+            for (var index = 0; index < upgrades.Length; index++)
+            {
+                if (upgrades[index].Id != id)
+                {
+                    continue;
+                }
+
+                var element = upgrades[index];
+                element.Level += 1;
+                upgrades[index] = element;
+                found = true;
+                break;
+            }
+
+            if (!found)
+            {
+                upgrades.Add(new RunUpgradeLevelElement { Id = id, Level = 1 });
+            }
+
+            var run = entityManager.GetComponentData<RunProgress>(runEntity);
+            run.Supplies -= cost;
+            entityManager.SetComponentData(runEntity, run);
+
+            PersistAndRefresh();
+        }
+
+        /// <summary>Постройка проекта вождя: списание ресурсов и запись в буфер зданий.</summary>
+        private void OnProjectSelected(BuildingId id)
+        {
+            if (_snapshot == null ||
+                !TribeBuildingRules.CanBuildThisHunt(_snapshot) ||
+                !TribeBuildingRules.IsProjectAvailable(_snapshot, id) ||
+                !TribeBuildingRules.TryGetCost(id, out var supplies, out var relics) ||
+                _snapshot.Supplies < supplies ||
+                _snapshot.Relics < relics)
+            {
+                return;
+            }
+
+            if (!TryGetRun(out var entityManager, out var runEntity))
+            {
+                return;
+            }
+
+            entityManager.GetBuffer<RunBuilding>(runEntity).Add(new RunBuilding { Id = id });
+
+            var run = entityManager.GetComponentData<RunProgress>(runEntity);
+            run.Supplies -= supplies;
+            run.Relics -= relics;
+            run.LastBuildHuntNumber = run.HuntNumber;
+            entityManager.SetComponentData(runEntity, run);
+
+            PersistAndRefresh();
+        }
+
+        /// <summary>Пишет забег в файл и перерисовывает сцену с карточкой.</summary>
+        private void PersistAndRefresh()
+        {
+            _saveFailed = !RunSession.TrySaveCurrentRun();
+            RefreshAll();
+            RefreshCard();
+        }
+
+        private static bool TryGetRun(out EntityManager entityManager, out Entity runEntity)
+        {
+            entityManager = default;
+            runEntity = Entity.Null;
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return false;
+            }
+
+            entityManager = world.EntityManager;
+            runEntity = RunStateFactory.Find(entityManager);
+            return runEntity != Entity.Null;
+        }
+
+        private static string AppendHint(string label, string hint)
+        {
+            return string.IsNullOrEmpty(hint) ? label : label + " · " + hint;
+        }
+
+        private static string Combine(string first, string second)
+        {
+            if (string.IsNullOrEmpty(first))
+            {
+                return second;
+            }
+
+            if (string.IsNullOrEmpty(second))
+            {
+                return first;
+            }
+
+            return first + LineSeparator + second;
         }
 
         private void OnCardActionClicked()

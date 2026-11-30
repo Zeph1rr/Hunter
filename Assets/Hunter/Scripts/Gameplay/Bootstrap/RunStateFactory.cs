@@ -55,6 +55,7 @@ namespace Hunter.Gameplay.Bootstrap
                 Supplies = snapshot.Supplies,
                 Relics = snapshot.Relics,
                 HuntsUntilCampfireEvent = snapshot.HuntsUntilCampfireEvent,
+                LastBuildHuntNumber = snapshot.LastBuildHuntNumber,
                 SaveRequested = false
             });
 
@@ -105,6 +106,7 @@ namespace Hunter.Gameplay.Bootstrap
                 Supplies = run.Supplies,
                 Relics = run.Relics,
                 HuntsUntilCampfireEvent = run.HuntsUntilCampfireEvent,
+                LastBuildHuntNumber = run.LastBuildHuntNumber,
                 CompletedHunts = statistics.CompletedHunts,
                 Victories = statistics.Victories,
                 Defeats = statistics.Defeats,

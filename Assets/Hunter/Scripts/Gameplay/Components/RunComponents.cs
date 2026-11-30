@@ -36,6 +36,9 @@ namespace Hunter.Gameplay.Components
         /// <summary>Сколько охот осталось до следующего события у костра.</summary>
         public int HuntsUntilCampfireEvent;
 
+        /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
+        public int LastBuildHuntNumber;
+
         /// <summary>Прогресс изменился и должен быть записан в файл. Флаг снимает система сохранения.</summary>
         public bool SaveRequested;
     }

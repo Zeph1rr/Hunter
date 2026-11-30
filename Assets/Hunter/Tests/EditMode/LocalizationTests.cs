@@ -3,6 +3,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Hunter.Core;
 using Hunter.Core.Localization;
+using Hunter.Core.Progress;
 using Hunter.Presentation.Tribe;
 using NUnit.Framework;
 using UnityEngine;
@@ -157,14 +158,36 @@ namespace Hunter.Tests.EditMode
 
             foreach (var buildingId in TribeBuildingCatalog.StartingBuildings)
             {
-                var titleKey = TribeBuildingCatalog.GetTitleKey(buildingId);
-                var descriptionKey = TribeBuildingCatalog.GetDescriptionKey(buildingId);
-
-                Assert.That(titleKey, Is.Not.Empty, buildingId.ToString());
-                Assert.That(descriptionKey, Is.Not.Empty, buildingId.ToString());
-                Assert.That(table.Contains(titleKey), Is.True, titleKey);
-                Assert.That(table.Contains(descriptionKey), Is.True, descriptionKey);
+                AssertBuildingKeys(table, buildingId);
             }
+
+            foreach (var buildingId in TribeBuildingCatalog.ProjectBuildings)
+            {
+                AssertBuildingKeys(table, buildingId);
+            }
+        }
+
+        [Test]
+        public void PriestessUpgradeCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in PriestessUpgradeCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        private static void AssertBuildingKeys(LocalizationTable table, BuildingId buildingId)
+        {
+            var titleKey = TribeBuildingCatalog.GetTitleKey(buildingId);
+            var descriptionKey = TribeBuildingCatalog.GetDescriptionKey(buildingId);
+
+            Assert.That(titleKey, Is.Not.Empty, buildingId.ToString());
+            Assert.That(descriptionKey, Is.Not.Empty, buildingId.ToString());
+            Assert.That(table.Contains(titleKey), Is.True, titleKey);
+            Assert.That(table.Contains(descriptionKey), Is.True, descriptionKey);
         }
 
         [Test]

@@ -30,6 +30,15 @@ namespace Hunter.Presentation.Tribe
             BuildingId.HunterTent
         };
 
+        /// <summary>Здания, которые игрок строит через Шатёр вождя.</summary>
+        public static readonly BuildingId[] ProjectBuildings =
+        {
+            BuildingId.ChiefTent,
+            BuildingId.PriestessTent,
+            BuildingId.ShamanTent,
+            BuildingId.Kennels
+        };
+
         /// <summary>Ключ названия здания; пустая строка для неизвестного идентификатора.</summary>
         public static string GetTitleKey(BuildingId id)
         {
@@ -43,6 +52,14 @@ namespace Hunter.Presentation.Tribe
                     return "tribe.building.great_campfire";
                 case BuildingId.HunterTent:
                     return "tribe.building.hunter_tent";
+                case BuildingId.ChiefTent:
+                    return "tribe.building.chief_tent";
+                case BuildingId.PriestessTent:
+                    return "tribe.building.priestess_tent";
+                case BuildingId.ShamanTent:
+                    return "tribe.building.shaman_tent";
+                case BuildingId.Kennels:
+                    return "tribe.building.kennels";
                 default:
                     return string.Empty;
             }
@@ -61,6 +78,14 @@ namespace Hunter.Presentation.Tribe
                     return "tribe.building.great_campfire.description";
                 case BuildingId.HunterTent:
                     return "tribe.building.hunter_tent.description";
+                case BuildingId.ChiefTent:
+                    return "tribe.building.chief_tent.description";
+                case BuildingId.PriestessTent:
+                    return "tribe.building.priestess_tent.description";
+                case BuildingId.ShamanTent:
+                    return "tribe.building.shaman_tent.description";
+                case BuildingId.Kennels:
+                    return "tribe.building.kennels.description";
                 default:
                     return string.Empty;
             }

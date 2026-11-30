@@ -285,6 +285,8 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 | Реестр view | `Config/ViewPrefabRegistry.asset` | Индекс = `ViewId` |
 | Реестр окон охоты | `Config/HuntScreenPrefabRegistry.asset` | Ссылки на 5 префабов окон |
 | Спрайты окон охоты | `Images/UI/Gameplay/*.png` | `game_menu_background` — фон, `game_menu_background_hr` — рамка, `game_menu_button_1_hr` и `game_menu_button_3_hr` — кнопки |
+| Фон Племени | `Images/UI/Tribe/camp_base_empty_1.1.png` | Фон сцены поселения без встроенных зданий |
+| Здания Племени | `Images/UI/Tribe/*` | `wall_door`, `cliff_door`, `firepit_border`, `huts/hut1`, `chief_hut`, `priest_hut`, `shaman_hut`, `wolf_hut` — спрайты кнопок-зданий |
 | Стартовый экран | `Prefabs/UI/Gameplay/HuntStartScreen.prefab` | `HuntStartScreenView`, отладочная строка |
 | Итоговый экран | `Prefabs/UI/Gameplay/HuntResultScreen.prefab` | `HuntResultScreenView`, две кнопки |
 | Выбор улучшения | `Prefabs/UI/Gameplay/HuntUpgradeScreen.prefab` | `HuntUpgradeScreenView`, 3 вложенные карточки |
@@ -476,7 +478,7 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 
 ```
 Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
-  Background      — арт поселения: Images/UI/Tribe/camp_base.png
+  Background      — арт поселения: Images/UI/Tribe/camp_base_empty_1.1.png
   Title           — ключ tribe.title
   Hunter          — «Охотник: <имя>», заполняет контроллер из RunProgress
   Buildings       — слой на весь экран, здания стоят прямо на фоне
@@ -484,12 +486,18 @@ Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
     RockGate      — спрайт cliff_door
     GreatCampfire — спрайт firepit_border
     HunterTent    — спрайт huts/hut1
+    ChiefTent     — спрайт chief_hut, появляется после двух охот
+    PriestessTent — спрайт priest_hut, появляется после постройки
+    ShamanTent    — спрайт shaman_hut, появляется после постройки
+    Kennels       — спрайт wolf_hut, появляется после постройки
   BuildingCard    — выключенная модальная карточка
     Overlay
     Panel
       CardTitle       — название здания
       CardDescription — описание здания
-      CardStatus      — номер охоты, напоминание о ресурсах, заглушка или ошибка сейва
+      CardRows        — список строк (проекты вождя или улучшения жрицы)
+      CardRowTemplate — неактивный образец строки: Image + Button + Text + TribeCardRow
+      CardStatus      — номер охоты, ресурсы, лимит строительства или ошибка сейва
       ActionButton    — «Выйти на охоту» / «Сохранить и выйти», скрыта для заглушек
       CloseButton     — ключ common.close
 ```
@@ -498,6 +506,10 @@ Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
 - `TribeController.Start` читает снимок забега через `RunStateFactory.CreateSnapshot`; если сущности забега нет (сцена открыта напрямую в редакторе), имя показывается как «—».
 - Кнопки зданий подписываются в `OnEnable`, отписываются в `OnDisable`; нажатие открывает карточку, Esc и «Закрыть» её закрывают и снимают выбор.
 - Действие карточки задаёт `TribeBuildingCatalog.GetAction`: Ворота поселения ведут в `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, при ошибке показывают ключ `tribe.card.save_failed`; Шатёр охотника и Большой костёр показывают тексты-заглушки без основной кнопки.
+- Видимость зданий: стартовые видны всегда, Шатёр вождя — после двух завершённых охот (`TribeBuildingRules.IsChiefTentUnlocked`), остальные проекты — только после постройки (`TribeBuildingRules.IsBuilt`). Невидимые кнопки выключаются в `RefreshBuildingButtons`.
+- Шатёр вождя и Шатёр жрицы показывают список строк: контроллер создаёт копии неактивного `TribeCardRow`, расставляет их сверху вниз и растягивает описание и состояние так, чтобы список помещался между ними. Строка вождя — «название — Припасы, Реликвии», строка жрицы — «название: описание · ур. N → N+1 — цена». Недоступная строка выключается и получает подсказку `tribe.card.insufficient` или `tribe.card.build_limit`.
+- Покупка улучшения и постройка проекта меняют ECS (`RunUpgradeLevelElement`, `RunBuilding`, `RunProgress`), пишут сейв через `RunSession.TrySaveCurrentRun()` и перерисовывают сцену и карточку. Поэтому построенное здание появляется сразу, а цена следующего уровня обновляется без перезагрузки сцены.
+- Шатёр шамана и Псарни после постройки показывают заглушки `tribe.card.shaman_tent_status` и `tribe.card.kennels_status` до этапа 5.
 - Смена языка перерисовывает имя и открытую карточку; заголовок сцены — `LocalizedText` с ключом `tribe.title`.
-- Арт: фон поселения — `Images/UI/Tribe/camp_base.png`, здания — `wall_door`, `cliff_door`, `firepit_border` и `huts/hut1`. Спрайты, положение и размер кнопок задаются в редакторе и кодом не используются, поэтому здания можно переставлять и заменять арт без правки кода.
-- Сцена не создаёт свою ECS-сущность прогресса и не пишет сейв: это делают меню (`RunSession`) и завершение охоты (`RunSaveSystem`); исключение — «Сохранить и выйти» через Ворота в скале.
+- Арт: фон поселения — `Images/UI/Tribe/camp_base_empty_1.1.png`, здания — `wall_door`, `cliff_door`, `firepit_border`, `huts/hut1`, `chief_hut`, `priest_hut`, `shaman_hut`, `wolf_hut`. Спрайты, положение и размер кнопок задаются в редакторе и кодом не используются, поэтому здания можно переставлять и заменять арт без правки кода.
+- Сцена не создаёт свою ECS-сущность прогресса: её создают меню (`RunSession`) и завершение охоты (`RunSaveSystem`); исключение — «Сохранить и выйти» через Ворота в скале, покупки жрицы и постройки вождя, после которых сейв пишется сразу.

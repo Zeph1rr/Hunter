@@ -41,6 +41,9 @@ namespace Hunter.Core.Progress
         /// <summary>Сколько охот осталось до следующего события у костра.</summary>
         public int HuntsUntilCampfireEvent = RunRules.FirstCampfireEventDelay;
 
+        /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
+        public int LastBuildHuntNumber = TribeBuildingRules.NoBuildHuntNumber;
+
         /// <summary>Построенные здания забега.</summary>
         public List<BuildingId> Buildings = new List<BuildingId>();
 
@@ -85,6 +88,7 @@ namespace Hunter.Core.Progress
                 Supplies = Supplies,
                 Relics = Relics,
                 HuntsUntilCampfireEvent = HuntsUntilCampfireEvent,
+                LastBuildHuntNumber = LastBuildHuntNumber,
                 Buildings = new List<BuildingId>(Buildings),
                 Upgrades = new List<RunUpgradeLevel>(Upgrades),
                 CompletedHunts = CompletedHunts,
