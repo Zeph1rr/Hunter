@@ -157,10 +157,10 @@
 | 15 | `HitFlashSystem` | Burst | после Damage | Затухание подсветки |
 | 16 | `RespawnSystem` | Burst | после Damage | Возрождение сущностей с `RespawnOnDeath` |
 | 17 | `DeathSystem` | Burst | после Respawn | Уничтожение мёртвых врагов и дроп ресурсов |
-| 18 | `PickupSystem` | Burst | после Death | Подбор предметов и пополнение кошелька |
+| 18 | `PickupSystem` | Burst | после Death | Подбор предметов в радиусе и автосбор оставшегося дропа в конце волны |
 | 19 | `WaveClearSystem` | Burst | после Pickup | Подсчёт живых врагов и завершение волны |
 
-Восемь боевых систем (5–12) требуют `HuntCombatTag` через `RequireForUpdate`. Компонент добавляет и снимает `HuntStateSystem`, поэтому бой тикает только в `WaveActive`. `DamageSystem`, `BossPhaseSystem`, `DeathSystem`, `RespawnSystem` и `PickupSystem` работают всегда: они дожимают уже заказанный урон, переводят босса в новую фазу, убирают трупы и подбирают дроп в паузе между волнами.
+Восемь боевых систем (5–12) требуют `HuntCombatTag` через `RequireForUpdate`. Компонент добавляет и снимает `HuntStateSystem`, поэтому бой тикает только в `WaveActive`. `DamageSystem`, `BossPhaseSystem`, `DeathSystem`, `RespawnSystem` и `PickupSystem` работают всегда: они дожимают уже заказанный урон, переводят босса в новую фазу, убирают трупы, а `PickupSystem` собирает дроп в радиусе и забирает остаток, когда волна закончилась (даже если игрок уже выбирает улучшение).
 
 Presentation-системы `ViewSyncSystem` и `MeleeAttackVisualSystem` работают в `PresentationSystemGroup` и описаны в [[Presentation]].
 
@@ -398,7 +398,7 @@ Recover --таймер истёк--> Idle, кулдаун 3.2 с
   - сбрасывает подсветку;
   - удаляет `DeadTag`.
 - `DeathSystem` уничтожает врагов с `DeadTag` без `RespawnOnDeath`. Если у врага есть `DropOnDeath`, рядом с местом смерти создаётся `DropOnDeath.Count` предметов с `PickupTag`, `ResourceDrop`, `ViewId = ViewIds.Resource`, случайным разлётом `0.15…0.45` и общим цветом `PickupDefaults.Tint`. Босс дополнительно роняет `RunRules.BossSupplyDrop` Припасов и `RunRules.BossRelicDrop` Реликвий отдельными предметами с цветом `PickupDefaults.RelicTint`. Дополнительно система бросает `PickupDefaults.HealChance` (5%) и при удаче добавляет ещё один предмет с `HealDrop`, `ViewId = ViewIds.Heal`, цветом `DropOnDeath.HealTint` и масштабом `DropOnDeath.HealScale`.
-- `PickupSystem` уничтожает предметы в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius`: Припасы прибавляют `ResourceDrop.Value × PickupDefaults.Value` в `ResourceWallet.Value`, Реликвии — `ResourceDrop.RelicValue` в `ResourceWallet.RelicValue`, лечебные предметы увеличивают `Health.Current` на `HealDrop.Amount` с ограничением по `Health.Max`.
+- `PickupSystem` уничтожает предметы в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius`: Припасы прибавляют `ResourceDrop.Value × PickupDefaults.Value` в `ResourceWallet.Value`, Реликвии — `ResourceDrop.RelicValue` в `ResourceWallet.RelicValue`, лечебные предметы увеличивают `Health.Current` на `HealDrop.Amount` с ограничением по `Health.Max`. Когда волна закончилась (состав сгенерирован, живых врагов и очереди спавна нет), система собирает весь оставшийся дроп без проверки расстояния: игрок не обязан обходить арену. Уход из охоты посреди волны дроп не собирает.
 - Смерть игрока не завершает охоту мгновенно: `HuntStateSystem` видит, что нет живой сущности с `PlayerTag`, и переводит фазу в `Defeat`. Отдельного респавна игрока нет.
 
 ---

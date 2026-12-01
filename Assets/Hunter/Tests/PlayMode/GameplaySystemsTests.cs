@@ -180,6 +180,38 @@ namespace Hunter.Tests.PlayMode
         }
 
         [Test]
+        public void WaveEnd_CollectsRemainingPickups()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetPlayerPosition(new float2(FarPlayerPositionX, 0f));
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth - HealPickupDamage);
+            var resource = CreateResourcePickup(DropEnemyPositionX);
+            var heal = CreateHealPickup(DropEnemyPositionX);
+
+            _scenario.Step();
+
+            var expectedHealth = BerserkDefaults.MaxHealth - HealPickupDamage + PickupDefaults.HealAmount;
+            Assert.That(_scenario.GetWallet(), Is.EqualTo(PickupValue * PickupDefaults.Value));
+            Assert.That(_scenario.GetPlayerHealth().Current, Is.EqualTo(expectedHealth).Within(Tolerance));
+            Assert.That(_scenario.EntityManager.Exists(resource), Is.False);
+            Assert.That(_scenario.EntityManager.Exists(heal), Is.False);
+        }
+
+        [Test]
+        public void ActiveWave_KeepsDistantPickupsOnArena()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetPlayerPosition(new float2(FarPlayerPositionX, 0f));
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), true);
+            var pickup = CreateResourcePickup(DropEnemyPositionX);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetWallet(), Is.Zero);
+            Assert.That(_scenario.EntityManager.Exists(pickup), Is.True);
+        }
+
+        [Test]
         public void WaveClear_SwitchesToCleared()
         {
             _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 2);
@@ -487,6 +519,20 @@ namespace Hunter.Tests.PlayMode
                    after.MoveSpeed > before.MoveSpeed ||
                    after.AbilityCooldown < before.AbilityCooldown ||
                    after.SplashRadius > before.SplashRadius;
+        }
+
+        /// <summary>Создаёт предмет с Припасами в указанной точке и возвращает его сущность.</summary>
+        private Entity CreateResourcePickup(float positionX)
+        {
+            var entityManager = _scenario.EntityManager;
+            var pickup = entityManager.CreateEntity();
+            entityManager.AddComponentData(pickup, new PickupTag());
+            entityManager.AddComponentData(pickup, new ResourceDrop { Value = PickupValue });
+            entityManager.AddComponentData(pickup, new CollisionRadius { Value = PickupDefaults.CollisionRadius });
+            entityManager.AddComponentData(
+                pickup,
+                LocalTransform.FromPosition(new float3(positionX, 0f, 0f)));
+            return pickup;
         }
 
         /// <summary>Создаёт лечебный предмет рядом с игроком и возвращает его сущность.</summary>
