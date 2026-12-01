@@ -25,6 +25,12 @@ namespace Hunter.Tests.EditMode
         private const int ChecksumLength = sizeof(uint);
         private const int HeaderLength = MagicLength + VersionLength + ChecksumLength;
         private const int LegacyVersion = 1;
+        private const int SecondLegacyVersion = 2;
+
+        // Хвост текущей версии: LastBuildHuntNumber, EnemiesKilled, RelicsCollected,
+        // ActiveQuestIndex и QuestProgress.
+        private const int CurrentTailLength = sizeof(int) * 5;
+        private const int SecondVersionTailLength = sizeof(int);
         private const uint FnvOffsetBasis = 2166136261u;
         private const uint FnvPrime = 16777619u;
 
@@ -89,6 +95,10 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.Victories, Is.EqualTo(2));
             Assert.That(restored.Defeats, Is.EqualTo(1));
             Assert.That(restored.BossesKilled, Is.EqualTo(2));
+            Assert.That(restored.EnemiesKilled, Is.EqualTo(57));
+            Assert.That(restored.RelicsCollected, Is.EqualTo(12));
+            Assert.That(restored.ActiveQuestIndex, Is.EqualTo(2));
+            Assert.That(restored.QuestProgress, Is.EqualTo(1));
             Assert.That(restored.Buildings, Does.Contain(BuildingId.HunterTent));
             Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
             Assert.That(restored.Upgrades[1].UpgradeId, Is.EqualTo((int)Hunter.Core.UpgradeId.MaxHealth));
@@ -99,7 +109,7 @@ namespace Hunter.Tests.EditMode
         public void RunSaveFormat_ReadsVersionOneWithoutBuildHuntNumber()
         {
             var current = RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot));
-            var payloadLength = current.Length - HeaderLength - sizeof(int);
+            var payloadLength = current.Length - HeaderLength - CurrentTailLength;
             var payload = new byte[payloadLength];
             Array.Copy(current, HeaderLength, payload, 0, payloadLength);
 
@@ -112,7 +122,32 @@ namespace Hunter.Tests.EditMode
             Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
             Assert.That(restored.CharacterName, Is.EqualTo(FirstName));
             Assert.That(restored.LastBuildHuntNumber, Is.Zero);
+            Assert.That(restored.EnemiesKilled, Is.Zero);
+            Assert.That(restored.RelicsCollected, Is.Zero);
+            Assert.That(restored.ActiveQuestIndex, Is.EqualTo(TribeQuestRules.FirstQuestIndex));
             Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void RunSaveFormat_ReadsVersionTwoWithoutQuestAndTrophyFields()
+        {
+            var current = RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot));
+            var payloadLength = current.Length - HeaderLength - CurrentTailLength + SecondVersionTailLength;
+            var payload = new byte[payloadLength];
+            Array.Copy(current, HeaderLength, payload, 0, payloadLength);
+
+            var legacy = new byte[HeaderLength + payloadLength];
+            Array.Copy(Magic, 0, legacy, 0, MagicLength);
+            BitConverter.GetBytes(SecondLegacyVersion).CopyTo(legacy, MagicLength);
+            BitConverter.GetBytes(ComputeChecksum(payload)).CopyTo(legacy, MagicLength + VersionLength);
+            Array.Copy(payload, 0, legacy, HeaderLength, payloadLength);
+
+            Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
+            Assert.That(restored.LastBuildHuntNumber, Is.EqualTo(2));
+            Assert.That(restored.EnemiesKilled, Is.Zero);
+            Assert.That(restored.RelicsCollected, Is.Zero);
+            Assert.That(restored.ActiveQuestIndex, Is.EqualTo(TribeQuestRules.FirstQuestIndex));
+            Assert.That(restored.QuestProgress, Is.Zero);
         }
 
         [Test]
@@ -228,6 +263,10 @@ namespace Hunter.Tests.EditMode
             snapshot.Victories = 2;
             snapshot.Defeats = 1;
             snapshot.BossesKilled = 2;
+            snapshot.EnemiesKilled = 57;
+            snapshot.RelicsCollected = 12;
+            snapshot.ActiveQuestIndex = 2;
+            snapshot.QuestProgress = 1;
             snapshot.Buildings.Add(BuildingId.VillageGate);
             snapshot.Buildings.Add(BuildingId.HunterTent);
             snapshot.Upgrades.Add(new RunUpgradeLevel { UpgradeId = (int)Hunter.Core.UpgradeId.Damage, Level = 1 });

@@ -36,7 +36,16 @@ namespace Hunter.Tests.EditMode
             "tribe.card.hunter_tent_status",
             "tribe.card.campfire_status",
             "tribe.card.save_failed",
-            "tribe.card.save_exit"
+            "tribe.card.save_exit",
+            "tribe.card.quest_status",
+            "tribe.card.quest_claim",
+            "tribe.card.quests_done",
+            "tribe.card.reward_supplies",
+            "tribe.card.reward_relics",
+            "tribe.hunter_tent.hunts",
+            "tribe.hunter_tent.results",
+            "tribe.hunter_tent.kills",
+            "tribe.hunter_tent.relics"
         };
 
         /// <summary>Простой файл из двух языков: русское значение пустое, английское заполнено.</summary>
@@ -173,6 +182,18 @@ namespace Hunter.Tests.EditMode
             var table = ReadTranslationTable();
 
             foreach (var definition in PriestessUpgradeCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        [Test]
+        public void TribeQuestCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in TribeQuestCatalog.All)
             {
                 Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
                 Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);

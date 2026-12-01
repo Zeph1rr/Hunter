@@ -44,6 +44,7 @@ namespace Hunter.Gameplay.Bootstrap
                 typeof(RunStateTag),
                 typeof(RunProgress),
                 typeof(RunStatistics),
+                typeof(RunQuest),
                 typeof(RunBuilding),
                 typeof(RunUpgradeLevelElement));
 
@@ -64,7 +65,15 @@ namespace Hunter.Gameplay.Bootstrap
                 CompletedHunts = snapshot.CompletedHunts,
                 Victories = snapshot.Victories,
                 Defeats = snapshot.Defeats,
-                BossesKilled = snapshot.BossesKilled
+                BossesKilled = snapshot.BossesKilled,
+                EnemiesKilled = snapshot.EnemiesKilled,
+                RelicsCollected = snapshot.RelicsCollected
+            });
+
+            entityManager.SetComponentData(entity, new RunQuest
+            {
+                ActiveQuestIndex = snapshot.ActiveQuestIndex,
+                Progress = snapshot.QuestProgress
             });
 
             var buildings = entityManager.GetBuffer<RunBuilding>(entity);
@@ -97,6 +106,7 @@ namespace Hunter.Gameplay.Bootstrap
 
             var run = entityManager.GetComponentData<RunProgress>(entity);
             var statistics = entityManager.GetComponentData<RunStatistics>(entity);
+            var quest = entityManager.GetComponentData<RunQuest>(entity);
 
             var snapshot = new RunSnapshot
             {
@@ -110,7 +120,11 @@ namespace Hunter.Gameplay.Bootstrap
                 CompletedHunts = statistics.CompletedHunts,
                 Victories = statistics.Victories,
                 Defeats = statistics.Defeats,
-                BossesKilled = statistics.BossesKilled
+                BossesKilled = statistics.BossesKilled,
+                EnemiesKilled = statistics.EnemiesKilled,
+                RelicsCollected = statistics.RelicsCollected,
+                ActiveQuestIndex = quest.ActiveQuestIndex,
+                QuestProgress = quest.Progress
             };
 
             var buildings = entityManager.GetBuffer<RunBuilding>(entity, true);

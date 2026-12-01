@@ -342,11 +342,17 @@ namespace Hunter.Gameplay.Systems
 
             var statistics = SystemAPI.GetComponentRW<RunStatistics>(runEntity);
             statistics.ValueRW.CompletedHunts += 1;
+            statistics.ValueRW.RelicsCollected += wallet.RelicValue;
 
             if (phase == HuntPhase.Victory)
             {
                 statistics.ValueRW.Victories += 1;
                 statistics.ValueRW.BossesKilled += 1;
+
+                var quest = SystemAPI.GetComponentRW<RunQuest>(runEntity);
+                var questValue = quest.ValueRO;
+                TribeQuestRules.RecordVictory(questValue.ActiveQuestIndex, ref questValue.Progress);
+                quest.ValueRW = questValue;
             }
             else if (phase == HuntPhase.Defeat)
             {

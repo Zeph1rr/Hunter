@@ -34,6 +34,7 @@ namespace Hunter.Gameplay.Systems
         public void OnUpdate(ref SystemState state)
         {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
+            var killed = 0;
 
             foreach (var (transform, drop, entity) in SystemAPI
                          .Query<RefRO<LocalTransform>, RefRO<DropOnDeath>>()
@@ -63,6 +64,7 @@ namespace Hunter.Gameplay.Systems
                 }
 
                 ecb.DestroyEntity(entity);
+                killed++;
             }
 
             foreach (var (_, entity) in SystemAPI
@@ -72,6 +74,16 @@ namespace Hunter.Gameplay.Systems
                          .WithEntityAccess())
             {
                 ecb.DestroyEntity(entity);
+                killed++;
+            }
+
+            if (killed > 0)
+            {
+                // Счётчик трофеев живёт в сущности забега; в отдельной сцене охоты её может не быть.
+                foreach (var statistics in SystemAPI.Query<RefRW<RunStatistics>>())
+                {
+                    statistics.ValueRW.EnemiesKilled += killed;
+                }
             }
 
             ecb.Playback(state.EntityManager);

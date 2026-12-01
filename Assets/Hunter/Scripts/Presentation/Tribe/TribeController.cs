@@ -38,6 +38,15 @@ namespace Hunter.Presentation.Tribe
         private const string ShamanTentStatusKey = "tribe.card.shaman_tent_status";
         private const string KennelsStatusKey = "tribe.card.kennels_status";
         private const string SaveFailedKey = "tribe.card.save_failed";
+        private const string QuestStatusKey = "tribe.card.quest_status";
+        private const string QuestClaimKey = "tribe.card.quest_claim";
+        private const string QuestsDoneKey = "tribe.card.quests_done";
+        private const string RewardSuppliesKey = "tribe.card.reward_supplies";
+        private const string RewardRelicsKey = "tribe.card.reward_relics";
+        private const string StatHuntsKey = "tribe.hunter_tent.hunts";
+        private const string StatResultsKey = "tribe.hunter_tent.results";
+        private const string StatKillsKey = "tribe.hunter_tent.kills";
+        private const string StatRelicsKey = "tribe.hunter_tent.relics";
         private const string HuntActionKey = "tribe.hunt";
         private const string SaveExitActionKey = "tribe.card.save_exit";
         private const string UpgradeRowKey = "tribe.card.upgrade_row";
@@ -53,8 +62,10 @@ namespace Hunter.Presentation.Tribe
         private const float StatusNormalY = -25f;
         private const float StatusNormalHeight = 120f;
         private const float StatusRowsY = -160f;
-        private const float StatusRowsHeight = 60f;
+        private const float StatusRowsHeight = 66f;
         private const float RowWidth = 860f;
+        private const float RowAreaY = -25f;
+        private const float RowAreaHeight = 190f;
         private const float RowHeight = 43f;
         private const float RowSpacing = 3f;
 
@@ -279,7 +290,7 @@ namespace Hunter.Presentation.Tribe
 
             var buildingId = _openBuilding.Value;
             _cardTitle.text = LocalizationService.Get(TribeBuildingCatalog.GetTitleKey(buildingId));
-            _cardDescription.text = LocalizationService.Get(TribeBuildingCatalog.GetDescriptionKey(buildingId));
+            _cardDescription.text = CreateDescription(buildingId);
 
             var action = TribeBuildingCatalog.GetAction(buildingId);
             var hasAction = action != TribeBuildingAction.None;
@@ -312,16 +323,43 @@ namespace Hunter.Presentation.Tribe
             status.anchoredPosition = new Vector2(0f, hasRows ? StatusRowsY : StatusNormalY);
             status.sizeDelta = new Vector2(StatusWidth, hasRows ? StatusRowsHeight : StatusNormalHeight);
 
+            _cardRows.anchoredPosition = new Vector2(0f, RowAreaY);
+            _cardRows.sizeDelta = new Vector2(RowWidth, RowAreaHeight);
             _cardRows.gameObject.SetActive(hasRows);
         }
 
-        /// <summary>Создаёт строки карточки; true, если строки есть.</summary>
+        /// <summary>
+        /// Описание здания. В Шатре вождя его место занимает текст текущего задания:
+        /// так длинное описание задания помещается в карточку со строками.
+        /// </summary>
+        private string CreateDescription(BuildingId buildingId)
+        {
+            if (buildingId != BuildingId.ChiefTent || _snapshot == null)
+            {
+                return LocalizationService.Get(TribeBuildingCatalog.GetDescriptionKey(buildingId));
+            }
+
+            if (TribeQuestRules.IsFinished(_snapshot))
+            {
+                return LocalizationService.Get(QuestsDoneKey);
+            }
+
+            var definition = TribeQuestRules.GetActive(_snapshot);
+            return definition == null
+                ? LocalizationService.Get(TribeBuildingCatalog.GetDescriptionKey(buildingId))
+                : LocalizationService.Get(definition.DescriptionKey);
+        }
+
+        /// <summary>Строки карточки; true, если строки есть.</summary>
         private bool FillRows(BuildingId buildingId)
         {
             switch (buildingId)
             {
                 case BuildingId.ChiefTent:
                     return FillChiefTentRows();
+
+                case BuildingId.HunterTent:
+                    return FillHunterTentRows();
 
                 case BuildingId.PriestessTent:
                     return FillPriestessRows();
@@ -340,7 +378,7 @@ namespace Hunter.Presentation.Tribe
             }
 
             var canBuild = TribeBuildingRules.CanBuildThisHunt(_snapshot);
-            var hasRows = false;
+            var hasRows = FillQuestRow();
 
             for (var index = 0; index < TribeBuildingRules.ProjectOrder.Length; index++)
             {
@@ -374,6 +412,55 @@ namespace Hunter.Presentation.Tribe
             }
 
             return hasRows;
+        }
+
+        /// <summary>Строка получения награды, когда текущее задание вождя выполнено.</summary>
+        private bool FillQuestRow()
+        {
+            if (_snapshot == null || !TribeQuestRules.IsComplete(_snapshot))
+            {
+                return false;
+            }
+
+            var definition = TribeQuestRules.GetActive(_snapshot);
+            if (definition == null)
+            {
+                return false;
+            }
+
+            var label = LocalizationService.Format(QuestClaimKey, CreateRewardText(definition));
+            AddRow(label, true, OnQuestRewardClaimed);
+            return true;
+        }
+
+        /// <summary>
+        /// Статистика забега и трофеи: четыре строки, в которых видны все шесть счётчиков.
+        /// Строки только для чтения и не нажимаются.
+        /// </summary>
+        private bool FillHunterTentRows()
+        {
+            if (_snapshot == null)
+            {
+                return false;
+            }
+
+            AddRow(LocalizationService.Format(StatHuntsKey, _snapshot.CompletedHunts), false, null);
+            AddRow(
+                LocalizationService.Format(
+                    StatResultsKey,
+                    _snapshot.Victories,
+                    _snapshot.Defeats),
+                false,
+                null);
+            AddRow(
+                LocalizationService.Format(
+                    StatKillsKey,
+                    _snapshot.EnemiesKilled,
+                    _snapshot.BossesKilled),
+                false,
+                null);
+            AddRow(LocalizationService.Format(StatRelicsKey, _snapshot.RelicsCollected), false, null);
+            return true;
         }
 
         /// <summary>Улучшения жрицы: четыре параметра с растущей ценой.</summary>
@@ -511,7 +598,7 @@ namespace Hunter.Presentation.Tribe
                    LocalizationService.Format(ReadyResourcesKey, _snapshot.Supplies, _snapshot.Relics);
         }
 
-        /// <summary>Текущие ресурсы и причина, по которой строить нельзя.</summary>
+        /// <summary>Текущие ресурсы, задание вождя и причина, по которой строить нельзя.</summary>
         private string CreateChiefTentStatus(bool hasRows)
         {
             if (_snapshot == null)
@@ -520,13 +607,28 @@ namespace Hunter.Presentation.Tribe
             }
 
             var resources = CreateResourcesLine();
-            if (!TribeBuildingRules.CanBuildThisHunt(_snapshot))
+            if (TribeQuestRules.IsFinished(_snapshot))
             {
-                return Combine(resources, LocalizationService.Get(BuildLimitKey));
+                // Цепочка пройдена: подсказки о проектах больше не нужны.
+                return resources;
+            }
+
+            var definition = TribeQuestRules.GetActive(_snapshot);
+            if (definition != null)
+            {
+                var header = LocalizationService.Format(
+                    QuestStatusKey,
+                    LocalizationService.Get(definition.TitleKey),
+                    TribeQuestRules.GetProgress(_snapshot),
+                    definition.Target);
+
+                // Название и прогресс задания — в состоянии, его описание — на месте описания здания.
+                return Combine(header, resources);
             }
 
             if (!hasRows)
             {
+                // Подсказка о лимите и нехватке ресурсов уже стоит в строках проектов.
                 return Combine(resources, LocalizationService.Get(ChiefTentNoProjectsKey));
             }
 
@@ -636,6 +738,38 @@ namespace Hunter.Presentation.Tribe
             PersistAndRefresh();
         }
 
+        /// <summary>Награда за выполненное задание: ресурсы и переход к следующему заданию.</summary>
+        private void OnQuestRewardClaimed()
+        {
+            if (_snapshot == null || !TribeQuestRules.IsComplete(_snapshot))
+            {
+                return;
+            }
+
+            var definition = TribeQuestRules.GetActive(_snapshot);
+            if (definition == null || !TryGetRun(out var entityManager, out var runEntity))
+            {
+                return;
+            }
+
+            if (!entityManager.HasComponent<RunQuest>(runEntity))
+            {
+                return;
+            }
+
+            var run = entityManager.GetComponentData<RunProgress>(runEntity);
+            run.Supplies += definition.RewardSupplies;
+            run.Relics += definition.RewardRelics;
+            entityManager.SetComponentData(runEntity, run);
+
+            var quest = entityManager.GetComponentData<RunQuest>(runEntity);
+            quest.ActiveQuestIndex += 1;
+            quest.Progress = 0;
+            entityManager.SetComponentData(runEntity, quest);
+
+            PersistAndRefresh();
+        }
+
         /// <summary>Пишет забег в файл и перерисовывает сцену с карточкой.</summary>
         private void PersistAndRefresh()
         {
@@ -663,6 +797,23 @@ namespace Hunter.Presentation.Tribe
         private static string AppendHint(string label, string hint)
         {
             return string.IsNullOrEmpty(hint) ? label : label + " · " + hint;
+        }
+
+        /// <summary>Награда без нулевых частей: «30 Припасов» или «4 Реликвии».</summary>
+        private static string CreateRewardText(TribeQuestDefinition definition)
+        {
+            var parts = new List<string>(2);
+            if (definition.RewardSupplies > 0)
+            {
+                parts.Add(LocalizationService.Format(RewardSuppliesKey, definition.RewardSupplies));
+            }
+
+            if (definition.RewardRelics > 0)
+            {
+                parts.Add(LocalizationService.Format(RewardRelicsKey, definition.RewardRelics));
+            }
+
+            return string.Join(", ", parts.ToArray());
         }
 
         private static string Combine(string first, string second)

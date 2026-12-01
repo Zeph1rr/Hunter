@@ -124,7 +124,8 @@
 |---|---|---|---|
 | `RunStateTag` | — | `Components/RunComponents.cs` | Маркер единственной сущности прогресса забега |
 | `RunProgress` | `FixedString32Bytes CharacterName`, `int SlotIndex`, `int HuntNumber`, `int Supplies`, `int Relics`, `int HuntsUntilCampfireEvent`, `int LastBuildHuntNumber`, `bool SaveRequested` | `Components/RunComponents.cs` | Постоянный прогресс между охотами и флаг записи сейва; `LastBuildHuntNumber` — номер охоты последней постройки, ограничивает один проект за охоту |
-| `RunStatistics` | `int CompletedHunts`, `Victories`, `Defeats`, `BossesKilled` | `Components/RunComponents.cs` | Счётчики охот для будущих окон статистики |
+| `RunStatistics` | `int CompletedHunts`, `Victories`, `Defeats`, `BossesKilled`, `EnemiesKilled`, `RelicsCollected` | `Components/RunComponents.cs` | Счётчики и трофеи для Шатра охотника: охоты, победы, поражения, убитые враги (включая боссов) и собранные Реликвии |
+| `RunQuest` | `int ActiveQuestIndex`, `int Progress` | `Components/RunComponents.cs` | Номер текущего задания вождя и засчитанные победы; цели по постройкам вычисляются из буфера зданий |
 | `RunBuilding` | `BuildingId Id` | `Components/RunComponents.cs` | Буфер построенных зданий |
 | `RunUpgradeLevelElement` | `UpgradeId Id`, `int Level` | `Components/RunComponents.cs` | Буфер постоянных улучшений Шатра жрицы |
 
@@ -182,7 +183,7 @@ Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
 Victory / Defeat / Exited --TribeRequested (HuntSceneFlow)--> сцена Tribe
 ```
 
-- Перед итоговым экраном охота рассчитывается один раз: `SettleHunt` переносит `ResourceWallet` в `RunProgress` (при `Defeat` остаётся `RunRules.DefeatResourcePercent` = 75%), увеличивает `HuntNumber`, уменьшает счётчик охот до события у костра и обновляет `RunStatistics`, после чего ставит `RunProgress.SaveRequested`. Записывает файл `RunSaveSystem` в `PresentationSystemGroup`.
+- Перед итоговым экраном охота рассчитывается один раз: `SettleHunt` переносит `ResourceWallet` в `RunProgress` (при `Defeat` остаётся `RunRules.DefeatResourcePercent` = 75%), увеличивает `HuntNumber`, уменьшает счётчик охот до события у костра, обновляет `RunStatistics` (охоты, победы, поражения, боссы, собранные Реликвии) и засчитывает победу текущему заданию `RunQuest`, после чего ставит `RunProgress.SaveRequested`. Записывает файл `RunSaveSystem` в `PresentationSystemGroup`. `DeathSystem` увеличивает `RunStatistics.EnemiesKilled` при уничтожении каждого врага, включая босса.
 
 - Выбор улучшения показывается перед каждой волной, включая первую. Пока идёт выбор, `HuntCombatTag` снят, поэтому движение, атака, AI и снаряды не тикают — это и есть пауза симуляции.
 - Начиная со второй волны перед выбором улучшения открывается `BetweenWaves`: игрок решает, остаться в охоте (кнопка «Остаться», Space или Enter) или выйти (кнопка «Выйти из охоты» или Esc). Улучшения в этой фазе ещё не генерируются — буфер `UpgradeChoices` заполняется только после `ContinueRequested`. Порог задаёт `HuntDefaults.DecisionMinWave = 2`.

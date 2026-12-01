@@ -12,11 +12,12 @@ namespace Hunter.Core.Progress
     public static class RunSaveFormat
     {
         /// <summary>Текущая версия формата. При изменении состава полей увеличивается.</summary>
-        public const int CurrentVersion = 2;
+        public const int CurrentVersion = 3;
 
         /// <summary>
         /// Самая старая версия, которую ещё можно прочитать. Версия 1 не знает
-        /// о номере охоты последней постройки и читается как «в этот раз не строили».
+        /// о номере охоты последней постройки, версия 2 — о статистике трофеев
+        /// и состоянии задания вождя; отсутствующие поля читаются нулями.
         /// </summary>
         public const int MinimumSupportedVersion = 1;
 
@@ -261,6 +262,12 @@ namespace Hunter.Core.Progress
             }
 
             writer.Write(snapshot.LastBuildHuntNumber);
+
+            // Поля третьей версии: трофеи Шатра охотника и сюжетная цепочка вождя.
+            writer.Write(snapshot.EnemiesKilled);
+            writer.Write(snapshot.RelicsCollected);
+            writer.Write(snapshot.ActiveQuestIndex);
+            writer.Write(snapshot.QuestProgress);
         }
 
         private static RunSnapshot ReadPayload(BinaryReader reader, int version)
@@ -312,6 +319,16 @@ namespace Hunter.Core.Progress
             if (version >= 2)
             {
                 snapshot.LastBuildHuntNumber = reader.ReadInt32();
+            }
+
+            // Поля третьей версии: сейвы версий 1–2 читаются с нулевыми трофеями
+            // и первым заданием вождя.
+            if (version >= 3)
+            {
+                snapshot.EnemiesKilled = reader.ReadInt32();
+                snapshot.RelicsCollected = reader.ReadInt32();
+                snapshot.ActiveQuestIndex = reader.ReadInt32();
+                snapshot.QuestProgress = reader.ReadInt32();
             }
 
             return snapshot;

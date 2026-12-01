@@ -62,6 +62,18 @@ namespace Hunter.Core.Progress
         /// <summary>Сколько боссов убито.</summary>
         public int BossesKilled;
 
+        /// <summary>Сколько врагов убито за все охоты, включая боссов.</summary>
+        public int EnemiesKilled;
+
+        /// <summary>Сколько Реликвий собрано за все охоты.</summary>
+        public int RelicsCollected;
+
+        /// <summary>Номер текущего задания вождя; равен числу заданий, когда цепочка пройдена.</summary>
+        public int ActiveQuestIndex = TribeQuestRules.FirstQuestIndex;
+
+        /// <summary>Победы, засчитанные текущему заданию вождя.</summary>
+        public int QuestProgress;
+
         /// <summary>Момент последнего сохранения в UTC-тиках.</summary>
         public long SavedAtUtcTicks;
 
@@ -95,6 +107,10 @@ namespace Hunter.Core.Progress
                 Victories = Victories,
                 Defeats = Defeats,
                 BossesKilled = BossesKilled,
+                EnemiesKilled = EnemiesKilled,
+                RelicsCollected = RelicsCollected,
+                ActiveQuestIndex = ActiveQuestIndex,
+                QuestProgress = QuestProgress,
                 SavedAtUtcTicks = DateTime.UtcNow.Ticks
             };
         }

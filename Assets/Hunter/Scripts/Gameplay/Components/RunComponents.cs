@@ -63,5 +63,17 @@ namespace Hunter.Gameplay.Components
         public int Victories;
         public int Defeats;
         public int BossesKilled;
+        public int EnemiesKilled;
+        public int RelicsCollected;
+    }
+
+    /// <summary>
+    /// Состояние сюжетной цепочки вождя: номер текущего задания и засчитанные
+    /// победы. Цели по постройкам вычисляются из буфера зданий, поэтому отдельно не хранятся.
+    /// </summary>
+    public struct RunQuest : IComponentData
+    {
+        public int ActiveQuestIndex;
+        public int Progress;
     }
 }
