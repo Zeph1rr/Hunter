@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Unity.Burst;
 using Unity.Collections;
@@ -33,6 +34,7 @@ namespace Hunter.Gameplay.Systems
         public void OnUpdate(ref SystemState state)
         {
             var ecb = new EntityCommandBuffer(Allocator.Temp);
+            var killed = 0;
 
             foreach (var (transform, drop, entity) in SystemAPI
                          .Query<RefRO<LocalTransform>, RefRO<DropOnDeath>>()
@@ -52,7 +54,17 @@ namespace Hunter.Gameplay.Systems
                     SpawnHeal(ref ecb, Scatter(origin), drop.ValueRO.HealTint, drop.ValueRO.HealScale);
                 }
 
+                // Босс дополнительно рассыпает Реликвии — редкий ресурс для строительства и магии.
+                if (SystemAPI.HasComponent<BossTag>(entity))
+                {
+                    for (var relicIndex = 0; relicIndex < RunRules.BossRelicDrop; relicIndex++)
+                    {
+                        SpawnRelic(ref ecb, Scatter(origin), drop.ValueRO.Scale);
+                    }
+                }
+
                 ecb.DestroyEntity(entity);
+                killed++;
             }
 
             foreach (var (_, entity) in SystemAPI
@@ -62,6 +74,16 @@ namespace Hunter.Gameplay.Systems
                          .WithEntityAccess())
             {
                 ecb.DestroyEntity(entity);
+                killed++;
+            }
+
+            if (killed > 0)
+            {
+                // Счётчик трофеев живёт в сущности забега; в отдельной сцене охоты её может не быть.
+                foreach (var statistics in SystemAPI.Query<RefRW<RunStatistics>>())
+                {
+                    statistics.ValueRW.EnemiesKilled += killed;
+                }
             }
 
             ecb.Playback(state.EntityManager);
@@ -88,6 +110,23 @@ namespace Hunter.Gameplay.Systems
             var pickup = CreatePickup(ref ecb, ViewIds.Heal, position, tint, scale);
 
             ecb.AddComponent(pickup, new HealDrop { Amount = PickupDefaults.HealAmount });
+        }
+
+        /// <summary>Реликвия: тот же prefab ресурса, но холодного цвета.</summary>
+        private static void SpawnRelic(ref EntityCommandBuffer ecb, float2 position, float scale)
+        {
+            var pickup = CreatePickup(
+                ref ecb,
+                ViewIds.Resource,
+                position,
+                new float4(
+                    PickupDefaults.RelicTint.r,
+                    PickupDefaults.RelicTint.g,
+                    PickupDefaults.RelicTint.b,
+                    PickupDefaults.RelicTint.a),
+                scale);
+
+            ecb.AddComponent(pickup, new ResourceDrop { Value = 0, RelicValue = PickupDefaults.Value });
         }
 
         private static Entity CreatePickup(

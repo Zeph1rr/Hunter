@@ -1,7 +1,7 @@
 # Presentation-слой
 
-Версия: v0.11  
-Обновлено: 22.11.2026
+Версия: v0.12  
+Обновлено: 26.11.2026
 
 ---
 
@@ -213,11 +213,11 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 | Prefab | Компонент-представление | Содержимое |
 |---|---|---|
 | `HuntStartScreen` | `HuntStartScreenView` | `Title` «ОХОТА», `Subtitle` «Отбей 5 волн и выживи», `Resources`, кнопка «Начать охоту», `DebugWaveRow` с `−`, подписью и `+` |
-| `HuntResultScreen` | `HuntResultScreenView` | `Title` («ПОБЕДА» / «ПОРАЖЕНИЕ» / «ОХОТА ЗАВЕРШЕНА»), `Subtitle`, `Resources`, кнопки «Заново» и «Выйти в меню» |
+| `HuntResultScreen` | `HuntResultScreenView` | `Title` («ПОБЕДА» / «ПОРАЖЕНИЕ» / «ОХОТА ЗАВЕРШЕНА»), `Subtitle`, `Resources`, одна кнопка «В племя» |
 | `HuntUpgradeScreen` | `HuntUpgradeScreenView` | заголовок «ВЫБЕРИТЕ УЛУЧШЕНИЕ», `UpgradeHint`, три вложенных prefab-инстанса `HuntUpgradeCard` |
 | `HuntUpgradeCard` | `HuntUpgradeCardView` | `Title`, `Description`, `Hotkey`; используется всеми тремя слотами |
 | `HuntDecisionScreen` | `HuntDecisionScreenView` | заголовок «ПРОДОЛЖИТЬ ОХОТУ?», `DecisionHint`, кнопки «Остаться» и «Выйти из охоты» |
-| `HuntStatus` | `HuntStatusView` | текст «Волна N/M    Ресурсы: K» в правом верхнем углу |
+| `HuntStatus` | `HuntStatusView` | текст «Волна N/M    Припасы: K  Реликвии: R» в правом верхнем углу |
 
 - Кнопки несут компонент `HuntButtonView`: ссылка на `Button`, цвета обычного состояния и наведения, доступ к `Image` и `RectTransform`. Карточка улучшения хранит ссылки на фон и тексты, поэтому система заполняет её через `SetContent`.
 - `HuntUpgradeScreen` содержит три prefab-инстанса `HuntUpgradeCard` (`UpgradeCard1..3`) шириной 420 и высотой 380 с зазором 40; вложенность видна в префабе, поэтому карточку можно править один раз для всех слотов.
@@ -235,11 +235,11 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 - `Preparing` — виден стартовый экран.
 - `UpgradeSelection` — виден экран выбора улучшения, подпись показывает будущую волну из `PendingWaveNumber`. При отладочном старте экранов несколько, и подпись показывает прогресс: `Улучшение k из N` (`UpgradeScreenWave` и `UpgradeScreensLeft`).
 - `BetweenWaves` — виден экран решения «остаться или выйти»; подпись показывает, какая волна пройдена. До выбора «остаться» карточки улучшения не генерируются.
-- `Victory`, `Defeat`, `Exited` — виден итоговый экран: результат, число пройденных волн и ресурсы из `ResourceWallet`.
-- На итоговом экране две кнопки: «Заново» (`RestartRequested`) и «Выйти в меню» (`MenuRequested`). Вторую кнопку обрабатывает `HuntSceneFlow`: он загружает сцену `MainMenu`, а `MainMenuController.Awake` очищает ECS-мир от сущностей прошлой охоты.
+- `Victory`, `Defeat`, `Exited` — виден итоговый экран: результат, число пройденных волн и оба ресурса из `ResourceWallet` (`Value` и `RelicValue`).
+- На итоговом экране одна кнопка — «В племя» (`TribeRequested`). Её обрабатывает `HuntSceneFlow`: он загружает сцену `Tribe`, а `GameplayBootstrap` перед следующей охотой очищает ECS-мир от сущностей прошлой охоты через `HuntWorldCleaner`. Сущность прогресса забега под очистку не попадает.
 - На экране поражения пройденными считаются волны до текущей; в остальных случаях `WaveNumber` уже засчитан. Значение ограничено диапазоном `0…TotalWaves`.
 - Остальные фазы — экраны скрыты.
-- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested`, `HuntState.RestartRequested`, `HuntState.ContinueRequested`, `HuntState.ExitRequested` или `HuntState.MenuRequested`, а переход выполняет `HuntStateSystem` либо `HuntSceneFlow`.
+- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested`, `HuntState.RestartRequested`, `HuntState.ContinueRequested`, `HuntState.ExitRequested` или `HuntState.TribeRequested`, а переход выполняет `HuntStateSystem` либо `HuntSceneFlow`.
 - Клики обрабатываются **без uGUI-событий**: система проверяет `RectTransformUtility.RectangleContainsScreenPoint` для кнопки или карточки и по нажатию ЛКМ ставит request. Причина: в этой сцене `EventSystem` и `InputSystemUIInputModule` создаются, ручной рейкаст находит `Button`, но pointer-события до элемента не доходят (нет даже подсветки при наведении).
 - Подсветка кнопок и карточек тоже своя: цвет `Image` меняется при наведении.
 - Space и Enter подтверждают стартовый и итоговый экраны; карточку улучшения можно выбрать клавишами 1–3 (включая цифровой блок). На экране решения Space и Enter означают «остаться».
@@ -250,9 +250,9 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 ### 5.3 Статусная строка
 
 - Текст `HuntStatus` закреплён в правом верхнем углу канваса с отступом 24 px.
-- Формат: `Волна N/M    Ресурсы: K` (ключ `hunt.status` в `translations.json`); в фазе выбора и на зачистке показывается номер текущей/будущей волны.
+- Формат: `Волна N/M    Припасы: K  Реликвии: R` (ключ `hunt.status` в `translations.json`); в фазе выбора и на зачистке показывается номер текущей/будущей волны.
 - Строка видна в `UpgradeSelection`, `BetweenWaves`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
-- Ресурсы читаются из синглтона `ResourceWallet`, текст обновляется только при изменении значения.
+- Оба ресурса читаются из синглтона `ResourceWallet` (`Value` и `RelicValue`), текст обновляется только при изменении значений.
 - Номер волны берётся из `PendingWaveNumber` на экране выбора и из `WaveNumber` в бою. Поведение совпадает с `HuntLogSystem`.
 
 ### 5.4 Отладочный старт с выбранной волны
@@ -285,6 +285,8 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 | Реестр view | `Config/ViewPrefabRegistry.asset` | Индекс = `ViewId` |
 | Реестр окон охоты | `Config/HuntScreenPrefabRegistry.asset` | Ссылки на 5 префабов окон |
 | Спрайты окон охоты | `Images/UI/Gameplay/*.png` | `game_menu_background` — фон, `game_menu_background_hr` — рамка, `game_menu_button_1_hr` и `game_menu_button_3_hr` — кнопки |
+| Фон Племени | `Images/UI/Tribe/camp_base_empty_1.1.png` | Фон сцены поселения без встроенных зданий |
+| Здания Племени | `Images/UI/Tribe/*` | `wall_door`, `cliff_door`, `firepit_border`, `huts/hut1`, `chief_hut`, `priest_hut`, `shaman_hut`, `wolf_hut` — спрайты кнопок-зданий |
 | Стартовый экран | `Prefabs/UI/Gameplay/HuntStartScreen.prefab` | `HuntStartScreenView`, отладочная строка |
 | Итоговый экран | `Prefabs/UI/Gameplay/HuntResultScreen.prefab` | `HuntResultScreenView`, две кнопки |
 | Выбор улучшения | `Prefabs/UI/Gameplay/HuntUpgradeScreen.prefab` | `HuntUpgradeScreenView`, 3 вложенные карточки |
@@ -349,7 +351,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 - `GameplayBootstrap` — параметры арены и игрока;
 - `PresentationBootstrap` — `ViewPrefabRegistry`, `Gameplay/Views` и `HuntScreenPrefabRegistry`;
 - `InputBridge` — `HunterInputActions` и `Main Camera`;
-- `HuntSceneFlow` — загрузка `MainMenu` по флагу `HuntState.MenuRequested`.
+- `HuntSceneFlow` — загрузка `Tribe` по флагу `HuntState.TribeRequested`.
 
 На объекте `HUD` у `HudController` назначены обе `Image`-полосы. Текст здоровья и полоса босса в сцене не хранятся: их создаёт `HudController` в `Awake`.
 
@@ -365,24 +367,37 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 
 Сцена: `Assets/Hunter/Scenes/MainMenu.unity`  
 Префаб: `Assets/Hunter/Prefabs/UI/MainMenu.prefab`  
-Контроллеры: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`, `SettingsPanelController.cs`  
+Контроллеры: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`, `SettingsPanelController.cs`, `CharacterNameScreenController.cs`, `LoadGameScreenController.cs`, `LoadSlotCardView.cs`  
 Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`, `GameSettingsData.cs`  
+Прогресс забега: `Assets/Hunter/Scripts/Presentation/Progress/RunSession.cs`, `RunSaveSystem.cs`  
 Переводы: `Assets/Hunter/Resources/translations.json`, `Assets/Hunter/Scripts/Presentation/UI/Localization/LocalizedText.cs`
 
 Меню — отдельная сцена, которая открывается первой. Вёрстка лежит в префабе, поэтому заголовок, подписи и положение кнопок можно менять в редакторе без правки кода; `MainMenuController` только подписывается на `Button.onClick`.
 
 | Кнопка | Поведение |
 |---|---|
-| «Новая игра» | `SceneManager.LoadScene(SceneNames.Gameplay)` |
-| «Загрузить игру» | заглушка, в префабе `interactable = false` |
+| «Новая игра» | открывает окно имени персонажа `CharacterNameScreen` |
+| «Загрузить игру» | открывает окно четырёх слотов `LoadGameScreen`; активна только при наличии целого сейва |
 | «Настройки» | открывает окно `SettingsPanel` (`SettingsPanelController.Show`) |
 | «Выход» | `Application.Quit()`; в редакторе `EditorApplication.isPlaying = false` |
 
-`MainMenuController.Awake` вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Настройки и язык читаются раньше — в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]` метода `GameSettings.LoadOnStartup` (`Load` + `ApplySavedDisplay`), поэтому первый кадр меню уже на нужном языке и с сохранённой громкостью.
+`MainMenuController.Awake` создаёт окна имени и загрузки из префабов выключенными и вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Сущность прогресса забега (`RunStateTag`) под очистку не попадает. Настройки и язык читаются раньше — в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]` метода `GameSettings.LoadOnStartup` (`Load` + `ApplySavedDisplay`), поэтому первый кадр меню уже на нужном языке и с сохранённой громкостью.
 
 `EventSystem` сцены использует `InputSystemUIInputModule` с действиями `UI/Point`, `UI/Click`, `UI/Navigate`, `UI/Submit`, `UI/Cancel` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики и навигация по кнопкам работают через штатные uGUI-события.
 
-Возврат в меню: на итоговом экране охоты (`Victory`, `Defeat`, `Exited`) рядом с «Заново» есть кнопка «Выйти в меню». Она ставит `HuntState.MenuRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `MainMenu`. Esc и кнопка «Выйти из охоты» по-прежнему ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно вернуться в меню.
+Возврат из охоты: на итоговом экране осталась одна кнопка «В племя». Она ставит `HuntState.TribeRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `Tribe`. Esc и кнопка «Выйти из охоты» по-прежнему ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно уйти в Племя.
+
+### 10.0 Окна имени и загрузки
+
+| Префаб | Компонент | Содержимое |
+|---|---|---|
+| `Prefabs/UI/CharacterNameScreen.prefab` | `CharacterNameScreenController` | заголовок, `InputField` с подсказкой, строка состояния и кнопки «Начать» / «Отмена» |
+| `Prefabs/UI/LoadGameScreen.prefab` | `LoadGameScreenController` + четыре `LoadSlotCardView` | заголовок, подсказка режима, четыре карточки слотов, «Закрыть» и панель подтверждения замены |
+
+- Имя нормализуется `CharacterNameRules.Normalize`, проверяется по длине 1–16 и на уникальность среди сейвов; занятое имя показывает подсказку и блокирует «Начать». Esc работает как «Отмена».
+- Подтверждённое имя создаёт забег в первом свободном слоте (`RunSession.StartNewRun`) и сразу загружает `Gameplay` — первая охота проходит без Племени. Если слотов нет, окно загрузки открывается в режиме замены и просит подтвердить перезапись.
+- Карточка слота показывает имя, номер охоты и локальное время сохранения; пустой слот неактивен, повреждённый подписан отдельно и доступен только для замены.
+- Загрузка слота применяет снимок к ECS (`RunStateFactory.Replace`) и ведёт в `Tribe`.
 
 `ViewSyncSystem.Initialize` при смене корня представлений забывает объекты прошлой сцены, а освобождение уничтоженных представлений пропускает `Instance == null`: иначе повторный вход в охоту падал бы на `MissingReferenceException`.
 
@@ -440,7 +455,7 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 - `LocalizationService` читает `Resources.Load<TextAsset>("translations")`, хранит текущий код языка и событие `LanguageChanged`. Если для языка значения нет, берётся английский (`FallbackLanguageCode = "en"`); отсутствующий ключ возвращается как есть и пишется в консоль, чтобы пропуск был виден.
 - Язык по умолчанию: `Application.systemLanguage`; если системного языка нет в файле переводов (например, немецкий), выбирается английский. Сохранённый в настройках язык имеет приоритет над системным.
 - Статика `LocalizationService` сбрасывается в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`: в проекте выключена доменная перезагрузка, иначе подписки прошлой Play Mode остались бы в событии.
-- `LocalizedText` живёт на объекте `Text`, подписывается на `LanguageChanged` в `OnEnable` и снимает подписку в `OnDisable`; `SetKey` позволяет выставить ключ из кода. В префабах `MainMenu` и окон охоты ключи уже расставлены.
+- `LocalizedText` живёт на объекте `Text`, подписывается на `LanguageChanged` в `OnEnable` и снимает подписку в `OnDisable`; `SetKey` позволяет выставить ключ из кода. В префабах `MainMenu`, окон охоты, окон имени и загрузки и `Tribe` ключи уже расставлены.
 - Ключи улучшений хранит `UpgradeCatalog`, а текст карточек `HuntScreenSystem` получает через `LocalizationService.Get(TitleKey/DescriptionKey)`.
 
 Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`, `GameSettingsData.cs`.
@@ -450,3 +465,54 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 - `SetDisplay` и `SetLanguage` пишут файл сразу, `SetMasterVolume`/`SetMusicVolume`/`SetSfxVolume` только помечают изменение, а `Flush` записывает его при закрытии окна настроек и в `OnApplicationQuit`.
 - Если файла нет или он не разобрался, берутся значения по умолчанию: громкости 100 %/80 %/100 %, оконный без рамки, системный язык или английский.
 - Настройки читаются до загрузки сцены; сохранённое разрешение сразу применяется через `Screen.SetResolution`.
+
+---
+
+## 11. Племя
+
+Сцена: `Assets/Hunter/Scenes/Tribe.unity`  
+Префаб: `Assets/Hunter/Prefabs/UI/Tribe.prefab`  
+Контроллер: `Assets/Hunter/Scripts/Presentation/Tribe/TribeController.cs`
+
+Сцена собрана копированием `MainMenu.unity`: та же ортографическая камера и `EventSystem` с `InputSystemUIInputModule`. Отличие — вместо префаба меню в корне стоит `Tribe.prefab`, а сцена зарегистрирована третьей в `EditorBuildSettings`.
+
+```
+Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
+  Background      — арт поселения: Images/UI/Tribe/camp_base_empty_1.1.png
+  Title           — ключ tribe.title
+  Hunter          — «Охотник: <имя>», заполняет контроллер из RunProgress
+  Buildings       — слой на весь экран, здания стоят прямо на фоне
+    VillageGate   — спрайт wall_door
+    RockGate      — спрайт cliff_door
+    GreatCampfire — спрайт firepit_border
+    HunterTent    — спрайт huts/hut1
+    ChiefTent     — спрайт chief_hut, появляется после двух охот
+    PriestessTent — спрайт priest_hut, появляется после постройки
+    ShamanTent    — спрайт shaman_hut, появляется после постройки
+    Kennels       — спрайт wolf_hut, появляется после постройки
+  BuildingCard    — выключенная модальная карточка
+    Overlay
+    Panel
+      CardTitle       — название здания
+      CardDescription — описание здания
+      CardRows        — список строк (задание и проекты вождя, улучшения жрицы, статистика охотника или варианты события костра)
+      CardRowTemplate — неактивный образец строки: Image + Button + Text + TribeCardRow
+      CardStatus      — номер охоты, ресурсы, лимит строительства, активный бафф или ошибка сейва
+      ActionButton    — «Выйти на охоту» / «Сохранить и выйти», скрыта для заглушек
+      CloseButton     — ключ common.close
+```
+
+- Кнопка здания — это один `Image` (он же слот под спрайт) с `Button` и `TribeBuildingButton`; подписи и панели нет, название показывает карточка. Положение и размер кнопок задаются в редакторе и кодом не используются.
+- `TribeController.Start` читает снимок забега через `RunStateFactory.CreateSnapshot`; если сущности забега нет (сцена открыта напрямую в редакторе), имя показывается как «—».
+- Кнопки зданий подписываются в `OnEnable`, отписываются в `OnDisable`; нажатие открывает карточку, Esc и «Закрыть» её закрывают и снимают выбор.
+- Действие карточки задаёт `TribeBuildingCatalog.GetAction`: Ворота поселения ведут в `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, при ошибке показывают ключ `tribe.card.save_failed`; у Большого костра основной кнопки нет, варианты события — строки карточки.
+- Видимость зданий: стартовые видны всегда, Шатёр вождя — после двух завершённых охот (`TribeBuildingRules.IsChiefTentUnlocked`), остальные проекты — только после постройки (`TribeBuildingRules.IsBuilt`). Невидимые кнопки выключаются в `RefreshBuildingButtons`.
+- Шатёр вождя, Шатёр жрицы, Шатёр охотника и Большой костёр показывают список строк: контроллер создаёт копии неактивного `TribeCardRow`, расставляет их сверху вниз и растягивает описание и состояние так, чтобы список помещался между ними. Строка проекта вождя — «название — Припасы, Реликвии», строка жрицы — «название: описание · ур. N → N+1 — цена», строки охотника — «Пройдено охот: N», «Побед: V · Поражений: D», «Убито врагов: N · Боссов: B» и «Собрано Реликвий: R», строки костра — варианты ответа на событие. Недоступная строка выключается и получает подсказку `tribe.card.insufficient` или `tribe.card.build_limit`. Область строк — 860×190 из префаба, состояние под ней — высотой 66: в карточке не больше четырёх строк.
+- Сюжетная цепочка вождя живёт в `TribeQuestCatalog.All` и `TribeQuestRules`. В карточке вождя состояние показывает название задания, прогресс и ресурсы, а описание здания заменяется описанием задания. Когда цель выполнена, над проектами появляется строка «Забрать награду»; награда начисляется в `RunProgress`, номер задания увеличивается, прогресс сбрасывается, и сейв пишется сразу. После последнего задания описание показывает `tribe.card.quests_done`.
+- Шатёр охотника показывает только просмотр: пройдено охот, побед, поражений, убито врагов (включая боссов), убито боссов и собрано Реликвий. Бонусов за трофеи нет.
+- События Большого костра живут в `CampfireEventCatalog.All` и `CampfireEventRules`. После каждой охоты, кроме первой, с шансом 30% выпадает событие; пока оно ждёт ответа, новое не появляется, а над костром горит дочерний `EventIndicator` (плейсхолдер `campfire_event.png`). В карточке описание здания заменяется описанием события, строки — вариантами ответа с ценой или наградой; вариант с нехваткой ресурсов выключается. Ответ применяет ресурсы, постоянное улучшение и временный бафф, снимает событие и сразу пишет сейв. В состоянии видны ресурсы и активный бафф (`tribe.card.campfire_buff`); без события — подсказка `tribe.card.campfire_idle`.
+- Покупка улучшения, постройка проекта, получение награды и ответ на событие меняют ECS (`RunUpgradeLevelElement`, `RunBuilding`, `RunProgress`, `RunQuest`, `RunCampfire`), пишут сейв через `RunSession.TrySaveCurrentRun()` и перерисовывают сцену и карточку. Поэтому построенное здание появляется сразу, а цена следующего уровня обновляется без перезагрузки сцены.
+- Шатёр шамана и Псарни после постройки показывают заглушки `tribe.card.shaman_tent_status` и `tribe.card.kennels_status` до следующих пунктов этапа 5.
+- Смена языка перерисовывает имя и открытую карточку; заголовок сцены — `LocalizedText` с ключом `tribe.title`.
+- Арт: фон поселения — `Images/UI/Tribe/camp_base_empty_1.1.png`, здания — `wall_door`, `cliff_door`, `firepit_border`, `huts/hut1`, `chief_hut`, `priest_hut`, `shaman_hut`, `wolf_hut`. Спрайты, положение и размер кнопок задаются в редакторе и кодом не используются, поэтому здания можно переставлять и заменять арт без правки кода.
+- Сцена не создаёт свою ECS-сущность прогресса: её создают меню (`RunSession`) и завершение охоты (`RunSaveSystem`); исключение — «Сохранить и выйти» через Ворота в скале, покупки жрицы, постройки вождя и ответы на события костра, после которых сейв пишется сразу.

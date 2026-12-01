@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Hunter.Gameplay.Systems;
 using Unity.Entities;
@@ -51,6 +52,10 @@ namespace Hunter.Gameplay.Bootstrap
             }
 
             var entityManager = world.EntityManager;
+
+            // Сцена охоты могла загрузиться из Племени: остатки прошлой охоты нужно убрать.
+            HuntWorldCleaner.Clear(entityManager);
+
             CreateArena(entityManager);
             CreateDamageRequests(entityManager);
             CreateMeleeEffects(entityManager);
@@ -124,32 +129,38 @@ namespace Hunter.Gameplay.Bootstrap
 
         private void CreatePlayer(EntityManager entityManager)
         {
+            // Постоянные улучшения жрицы и временный бафф костра прибавляются к стартовым характеристикам.
+            var stats = CreatePermanentStats(entityManager);
+            var buff = CampfireBuffRules.GetEffects(ReadActiveBuff(entityManager));
+            var damage = _playerDamage * buff.DamageMultiplier;
+            var attackCooldown = stats.AttackCooldown * buff.AttackCooldownMultiplier;
+            var moveSpeed = stats.MoveSpeed * buff.MoveSpeedMultiplier;
             var playerEntity = entityManager.CreateEntity();
 
             entityManager.AddComponentData(playerEntity, new PlayerTag());
-            entityManager.AddComponentData(playerEntity, new MoveSpeed { Value = _playerMoveSpeed });
+            entityManager.AddComponentData(playerEntity, new MoveSpeed { Value = moveSpeed });
             entityManager.AddComponentData(playerEntity, new PlayerInput());
             entityManager.AddComponentData(playerEntity, new PlayerBaseStats
             {
-                MaxHealth = _playerMaxHealth,
-                Damage = _playerDamage,
-                AttackCooldown = _playerAttackCooldown,
-                MoveSpeed = _playerMoveSpeed,
+                MaxHealth = stats.MaxHealth,
+                Damage = damage,
+                AttackCooldown = attackCooldown,
+                MoveSpeed = moveSpeed,
                 AbilityCooldown = _playerAbilityCooldown,
                 SplashRadius = _playerSplashRadius
             });
             entityManager.AddComponentData(playerEntity, new ViewId { Value = _playerViewId });
             entityManager.AddComponentData(playerEntity, new Health
             {
-                Current = _playerMaxHealth,
-                Max = _playerMaxHealth
+                Current = stats.MaxHealth,
+                Max = stats.MaxHealth
             });
-            entityManager.AddComponentData(playerEntity, new Armor { Value = _playerArmor });
+            entityManager.AddComponentData(playerEntity, new Armor { Value = stats.Armor });
             entityManager.AddComponentData(playerEntity, new AttackStats
             {
-                Damage = _playerDamage,
+                Damage = damage,
                 Range = _playerAttackRange,
-                Cooldown = _playerAttackCooldown,
+                Cooldown = attackCooldown,
                 Remaining = 0f,
                 Shape = AttackShape.Splash,
                 Radius = _playerSplashRadius,
@@ -166,6 +177,56 @@ namespace Hunter.Gameplay.Bootstrap
             entityManager.AddComponentData(playerEntity, new CollisionRadius { Value = _playerCollisionRadius });
             entityManager.AddComponentData(playerEntity, new HitFlash { Timer = 0f });
             entityManager.AddComponentData(playerEntity, LocalTransform.FromPosition(float3.zero));
+        }
+
+        /// <summary>
+        /// Стартовые характеристики с постоянными улучшениями Шатра жрицы.
+        /// Без сущности забега (прямой запуск сцены охоты) бонусов нет.
+        /// </summary>
+        private PermanentPlayerStats CreatePermanentStats(EntityManager entityManager)
+        {
+            var stats = new PermanentPlayerStats
+            {
+                MaxHealth = _playerMaxHealth,
+                MoveSpeed = _playerMoveSpeed,
+                AttackCooldown = _playerAttackCooldown,
+                Armor = _playerArmor
+            };
+
+            var runEntity = RunStateFactory.Find(entityManager);
+            if (runEntity == Entity.Null)
+            {
+                return stats;
+            }
+
+            var upgrades = entityManager.GetBuffer<RunUpgradeLevelElement>(runEntity, true);
+            for (var index = 0; index < upgrades.Length; index++)
+            {
+                var upgrade = upgrades[index];
+                for (var level = 0; level < upgrade.Level; level++)
+                {
+                    PriestessUpgradeRules.Apply(upgrade.Id, ref stats);
+                }
+            }
+
+            return stats;
+        }
+
+        /// <summary>
+        /// Временный бафф костра из сущности забега. Без сущности забега или с истёкшим
+        /// сроком возвращается «баффа нет».
+        /// </summary>
+        private static CampfireBuffId ReadActiveBuff(EntityManager entityManager)
+        {
+            var runEntity = RunStateFactory.Find(entityManager);
+            if (runEntity == Entity.Null ||
+                !entityManager.HasComponent<RunCampfire>(runEntity))
+            {
+                return CampfireBuffId.None;
+            }
+
+            var campfire = entityManager.GetComponentData<RunCampfire>(runEntity);
+            return campfire.BuffHuntsLeft > 0 ? campfire.BuffId : CampfireBuffId.None;
         }
 
         /// <summary>Передаёт каталог врагов системам спавна и фаз босса.</summary>

@@ -6,6 +6,7 @@
         "UnityEditor.TestRunner",
         "Hunter.Core",
         "Hunter.Gameplay",
+        "Hunter.Presentation",
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Mathematics",

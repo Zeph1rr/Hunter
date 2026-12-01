@@ -1025,7 +1025,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
-  m_Color: {r: 0.58, g: 0.62, b: 0.7, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1783,7 +1783,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Text
   m_Material: {fileID: 0}
-  m_Color: {r: 0.58, g: 0.62, b: 0.7, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -6078,6 +6078,8 @@ MonoBehaviour:
   _settingsButton: {fileID: 7438987923326836121}
   _exitButton: {fileID: 8954497365133010055}
   _settingsPanel: {fileID: 1380949508030194593}
+  _characterNameScreenPrefab: {fileID: 8154884672338226649, guid: 736c9cd97e5c7724e8cecac20bcf7267, type: 3}
+  _loadGameScreenPrefab: {fileID: 252919866094302229, guid: eb06bddc92d246240962445c3039129d, type: 3}
 --- !u!1 &7487834442162821120
 GameObject:
   m_ObjectHideFlags: 0
@@ -6359,7 +6361,7 @@ MonoBehaviour:
     m_PressedTrigger: Pressed
     m_SelectedTrigger: Selected
     m_DisabledTrigger: Disabled
-  m_Interactable: 0
+  m_Interactable: 1
   m_TargetGraphic: {fileID: 6179998789951495757}
   m_OnClick:
     m_PersistentCalls:

@@ -11,5 +11,8 @@ namespace Hunter.Core
 
         /// <summary>Сцена охоты: арена, игрок, волны и экраны охоты.</summary>
         public const string Gameplay = "Gameplay";
+
+        /// <summary>Поселение между охотами: здания, ресурсы и переходы.</summary>
+        public const string Tribe = "Tribe";
     }
 }

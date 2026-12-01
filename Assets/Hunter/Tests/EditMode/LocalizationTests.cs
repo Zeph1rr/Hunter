@@ -3,6 +3,8 @@ using System.IO;
 using System.Text.RegularExpressions;
 using Hunter.Core;
 using Hunter.Core.Localization;
+using Hunter.Core.Progress;
+using Hunter.Presentation.Tribe;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -23,6 +25,29 @@ namespace Hunter.Tests.EditMode
         private const string EnglishCode = "en";
         private const string SampleFallbackValue = "Fallback text";
         private const string SampleMissingKey = "test.missing";
+
+        /// <summary>Ключи карточки здания и подписи охотника, которые берёт только код Племени.</summary>
+        private static readonly string[] TribeCodeKeys =
+        {
+            "tribe.name",
+            "tribe.hunt",
+            "tribe.card.next_hunt",
+            "tribe.card.ready_resources",
+            "tribe.card.hunter_tent_status",
+            "tribe.card.campfire_idle",
+            "tribe.card.campfire_buff",
+            "tribe.card.save_failed",
+            "tribe.card.save_exit",
+            "tribe.card.quest_status",
+            "tribe.card.quest_claim",
+            "tribe.card.quests_done",
+            "tribe.card.reward_supplies",
+            "tribe.card.reward_relics",
+            "tribe.hunter_tent.hunts",
+            "tribe.hunter_tent.results",
+            "tribe.hunter_tent.kills",
+            "tribe.hunter_tent.relics"
+        };
 
         /// <summary>Простой файл из двух языков: русское значение пустое, английское заполнено.</summary>
         private const string FallbackSampleJson =
@@ -133,6 +158,89 @@ namespace Hunter.Tests.EditMode
             {
                 Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
                 Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        [Test]
+        public void TribeBuildingCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var buildingId in TribeBuildingCatalog.StartingBuildings)
+            {
+                AssertBuildingKeys(table, buildingId);
+            }
+
+            foreach (var buildingId in TribeBuildingCatalog.ProjectBuildings)
+            {
+                AssertBuildingKeys(table, buildingId);
+            }
+        }
+
+        [Test]
+        public void PriestessUpgradeCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in PriestessUpgradeCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        [Test]
+        public void TribeQuestCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in TribeQuestCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+            }
+        }
+
+        [Test]
+        public void CampfireEventCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in CampfireEventCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+
+                foreach (var option in definition.Options)
+                {
+                    Assert.That(table.Contains(option.TextKey), Is.True, option.TextKey);
+                }
+            }
+
+            Assert.That(table.Contains(CampfireEventCatalog.DeclineKey), Is.True);
+            Assert.That(table.Contains(CampfireBuffRules.GetTitleKey(CampfireBuffId.Feast)), Is.True);
+            Assert.That(table.Contains(CampfireBuffRules.GetTitleKey(CampfireBuffId.HerbalBrew)), Is.True);
+        }
+
+        private static void AssertBuildingKeys(LocalizationTable table, BuildingId buildingId)
+        {
+            var titleKey = TribeBuildingCatalog.GetTitleKey(buildingId);
+            var descriptionKey = TribeBuildingCatalog.GetDescriptionKey(buildingId);
+
+            Assert.That(titleKey, Is.Not.Empty, buildingId.ToString());
+            Assert.That(descriptionKey, Is.Not.Empty, buildingId.ToString());
+            Assert.That(table.Contains(titleKey), Is.True, titleKey);
+            Assert.That(table.Contains(descriptionKey), Is.True, descriptionKey);
+        }
+
+        [Test]
+        public void TribeCard_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var key in TribeCodeKeys)
+            {
+                Assert.That(table.Contains(key), Is.True, key);
             }
         }
 
