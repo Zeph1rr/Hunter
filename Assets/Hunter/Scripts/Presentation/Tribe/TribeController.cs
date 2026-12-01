@@ -906,6 +906,7 @@ namespace Hunter.Presentation.Tribe
             var quest = entityManager.GetComponentData<RunQuest>(runEntity);
             quest.ActiveQuestIndex += 1;
             quest.Progress = 0;
+            quest.VictoryTarget = TribeQuestRules.GetVictoryTarget(quest.ActiveQuestIndex);
             entityManager.SetComponentData(runEntity, quest);
 
             PersistAndRefresh();

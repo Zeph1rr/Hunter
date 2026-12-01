@@ -1,7 +1,7 @@
 # ECS-реализация
 
-Версия: v0.9  
-Обновлено: 26.11.2026
+Версия: v0.10  
+Обновлено: 01.12.2026
 
 ---
 
@@ -14,7 +14,7 @@
 | `ArenaBounds` | `float2 Extents` | `Components/ArenaComponents.cs` | Половина размеров арены |
 | `PlayerTag` | — | `Components/PlayerComponents.cs` | Маркер игрока |
 | `MoveSpeed` | `float Value` | `Components/PlayerComponents.cs` | Скорость движения игрока и врагов |
-| `PlayerInput` | `float2 Move`, `float2 Aim`, `bool AttackHeld`, `bool AbilityPressed`, `bool ExitPressed` | `Components/PlayerComponents.cs` | Снимок ввода на кадр |
+| `PlayerInput` | `float2 Move`, `float2 Aim`, `bool AttackHeld`, `bool AutoAttack`, `bool AbilityPressed`, `bool ShamanAbilityPressed`, `bool PetAbilityPressed`, `bool ExitPressed` | `Components/PlayerComponents.cs` | Снимок ввода на кадр |
 | `PlayerBaseStats` | `MaxHealth`, `Damage`, `AttackCooldown`, `MoveSpeed`, `AbilityCooldown`, `SplashRadius` | `Components/PlayerComponents.cs` | Базовые характеристики до улучшений; по ним рестарт сбрасывает модификаторы |
 | `ViewId` | `int Value` | `Components/PlayerComponents.cs` | Индекс prefab-а в реестре |
 | `ViewTint` | `float4 Value` | `Components/ViewComponents.cs` | Необязательный множитель цвета представления |
@@ -125,7 +125,7 @@
 | `RunStateTag` | — | `Components/RunComponents.cs` | Маркер единственной сущности прогресса забега |
 | `RunProgress` | `FixedString32Bytes CharacterName`, `int SlotIndex`, `int HuntNumber`, `int Supplies`, `int Relics`, `int LastBuildHuntNumber`, `bool SaveRequested` | `Components/RunComponents.cs` | Постоянный прогресс между охотами и флаг записи сейва; `LastBuildHuntNumber` — номер охоты последней постройки, ограничивает один проект за охоту |
 | `RunStatistics` | `int CompletedHunts`, `Victories`, `Defeats`, `BossesKilled`, `EnemiesKilled`, `RelicsCollected` | `Components/RunComponents.cs` | Счётчики и трофеи для Шатра охотника: охоты, победы, поражения, убитые враги (включая боссов) и собранные Реликвии |
-| `RunQuest` | `int ActiveQuestIndex`, `int Progress` | `Components/RunComponents.cs` | Номер текущего задания вождя и засчитанные победы; цели по постройкам вычисляются из буфера зданий |
+| `RunQuest` | `int ActiveQuestIndex`, `int Progress`, `int VictoryTarget` | `Components/RunComponents.cs` | Номер текущего задания вождя, засчитанные победы и цель по победам (`0` — задание не про победы); цель передаётся числом, чтобы `HuntStateSystem` оставался Burst-совместимым, и заполняется в `RunStateFactory` и `TribeController` (при выдаче награды) из каталога |
 | `RunCampfire` | `int EventIndex`, `CampfireBuffId BuffId`, `int BuffHuntsLeft` | `Components/RunComponents.cs` | Событие Большого костра, ожидающее ответа (−1 — события нет), и временный бафф с остатком охот |
 | `RunBuilding` | `BuildingId Id` | `Components/RunComponents.cs` | Буфер построенных зданий |
 | `RunUpgradeLevelElement` | `UpgradeId Id`, `int Level` | `Components/RunComponents.cs` | Буфер постоянных улучшений Шатра жрицы |
@@ -184,7 +184,7 @@ Victory / Defeat / Exited --RestartRequested--> UpgradeSelection (волна 1)
 Victory / Defeat / Exited --TribeRequested (HuntSceneFlow)--> сцена Tribe
 ```
 
-- Перед итоговым экраном охота рассчитывается один раз: `SettleHunt` переносит `ResourceWallet` в `RunProgress` (при `Defeat` остаётся `RunRules.DefeatResourcePercent` = 75%), увеличивает `HuntNumber`, обновляет `RunStatistics` (охоты, победы, поражения, боссы, собранные Реликвии) и засчитывает победу текущему заданию `RunQuest`, после чего ставит `RunProgress.SaveRequested`. Там же `SettleCampfire` уменьшает остаток баффа и разыгрывает новое событие `RunCampfire` броском из seed улучшений и номера завершённой охоты; после первой охоты событие не выпадает, а пока предыдущее ждёт ответа, новое не появляется. Записывает файл `RunSaveSystem` в `PresentationSystemGroup`. `DeathSystem` увеличивает `RunStatistics.EnemiesKilled` при уничтожении каждого врага, включая босса.
+- Перед итоговым экраном охота рассчитывается один раз: `SettleHunt` переносит `ResourceWallet` в `RunProgress` (при `Defeat` остаётся `RunRules.DefeatResourcePercent` = 75%), увеличивает `HuntNumber`, обновляет `RunStatistics` (охоты, победы, поражения, боссы, собранные Реликвии) и засчитывает победу текущему заданию `RunQuest` по числовой цели `VictoryTarget`, после чего ставит `RunProgress.SaveRequested`. Там же `SettleCampfire` уменьшает остаток баффа и разыгрывает новое событие `RunCampfire` броском из seed улучшений и номера завершённой охоты; после первой охоты событие не выпадает, а пока предыдущее ждёт ответа, новое не появляется. Записывает файл `RunSaveSystem` в `PresentationSystemGroup`. `DeathSystem` увеличивает `RunStatistics.EnemiesKilled` при уничтожении каждого врага, включая босса.
 
 - Выбор улучшения показывается перед каждой волной, включая первую. Пока идёт выбор, `HuntCombatTag` снят, поэтому движение, атака, AI и снаряды не тикают — это и есть пауза симуляции.
 - Начиная со второй волны перед выбором улучшения открывается `BetweenWaves`: игрок решает, остаться в охоте (кнопка «Остаться», Space или Enter) или выйти (кнопка «Выйти из охоты» или Esc). Улучшения в этой фазе ещё не генерируются — буфер `UpgradeChoices` заполняется только после `ContinueRequested`. Порог задаёт `HuntDefaults.DecisionMinWave = 2`.
@@ -263,14 +263,15 @@ Victory / Defeat / Exited --TribeRequested (HuntSceneFlow)--> сцена Tribe
 
 1. Уменьшает `AttackStats.Remaining` и `Ability.Remaining` до нуля.
 2. Считает множитель пассивки Берсерка по текущему здоровью.
-3. Если `AbilityPressed` и способность готова — применяет «раскрутку».
-4. Если `AttackHeld` и атака готова — ищет основную цель.
+3. Если `AbilityPressed` (клавиша 1) и способность готова — применяет «раскрутку».
+4. Если `AttackHeld` или `AutoAttack` и атака готова — ищет основную цель.
 
 Выбор основной цели:
 
 - враг должен иметь `EnemyTag`, `Health`, `CollisionRadius`, `LocalTransform` и не иметь `DeadTag`;
 - дистанция сравнивается с `AttackStats.Range + CollisionRadius` цели;
-- направление на цель должно давать скалярное произведение с прицелом не меньше `AttackAimMinDot`;
+- при обычной атаке направление на цель должно давать скалярное произведение с прицелом не меньше `AttackAimMinDot`;
+- при включённой автоатаке (`AutoAttack`) прицел игнорируется: подходит любой враг в радиусе;
 - среди подходящих выбирается ближайший.
 
 Урон:
@@ -281,9 +282,10 @@ Victory / Defeat / Exited --TribeRequested (HuntSceneFlow)--> сцена Tribe
 
 ### 3.2 Способность «раскрутка»
 
-- Активируется по `AbilityPressed`, если `Ability.Remaining <= 0`.
+- Активируется по `AbilityPressed` (клавиша 1), если `Ability.Remaining <= 0`.
 - Наносит `Ability.Damage × множитель пассивки` всем врагам в радиусе `Ability.Radius` вокруг игрока.
 - Кулдаун сбрасывается независимо от того, были ли враги в радиусе.
+- `ShamanAbilityPressed` (клавиша 2) и `PetAbilityPressed` (клавиша 3) пока не используются: это зарезервированные слоты для заклинания Шатра шамана и способности питомца.
 
 ### 3.3 Применение урона
 

@@ -37,9 +37,29 @@
                     "priority": 0
                 },
                 {
-                    "name": "Ability",
+                    "name": "AbilityCharacter",
                     "type": "Button",
-                    "id": "8c1d41d7-cf6b-4ef2-8c9e-6c30db52c3e7",
+                    "id": "4e3d3279-4cda-4ffc-be2b-d6bd55dd798b",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false,
+                    "priority": 0
+                },
+                {
+                    "name": "AbilityShaman",
+                    "type": "Button",
+                    "id": "3ac84ae9-ac44-4429-88b7-d7c17b7d38da",
+                    "expectedControlType": "",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false,
+                    "priority": 0
+                },
+                {
+                    "name": "AbilityPet",
+                    "type": "Button",
+                    "id": "55f244fe-1430-4c83-8a66-b2b13d5952d2",
                     "expectedControlType": "",
                     "processors": "",
                     "interactions": "",
@@ -137,23 +157,34 @@
                 },
                 {
                     "name": "",
-                    "id": "fbe3102a-1b1c-475c-9c10-e0a126174061",
-                    "path": "<Mouse>/rightButton",
+                    "id": "ab935707-3ad6-474e-aedb-5646cf72b9a9",
+                    "path": "<Keyboard>/1",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
-                    "action": "Ability",
+                    "action": "AbilityCharacter",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },
                 {
                     "name": "",
-                    "id": "66440475-b6bb-40ca-a463-781a2a83f581",
-                    "path": "<Keyboard>/space",
+                    "id": "a7ff075b-7e45-481d-b77e-64d279b1d7b3",
+                    "path": "<Keyboard>/2",
                     "interactions": "",
                     "processors": "",
                     "groups": "",
-                    "action": "Ability",
+                    "action": "AbilityShaman",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "2cad42d1-ec5e-4eab-872d-fe25309c909c",
+                    "path": "<Keyboard>/3",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "",
+                    "action": "AbilityPet",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

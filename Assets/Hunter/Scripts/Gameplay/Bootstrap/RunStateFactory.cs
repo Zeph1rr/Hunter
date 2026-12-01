@@ -73,7 +73,8 @@ namespace Hunter.Gameplay.Bootstrap
             entityManager.SetComponentData(entity, new RunQuest
             {
                 ActiveQuestIndex = snapshot.ActiveQuestIndex,
-                Progress = snapshot.QuestProgress
+                Progress = snapshot.QuestProgress,
+                VictoryTarget = TribeQuestRules.GetVictoryTarget(snapshot)
             });
 
             entityManager.SetComponentData(entity, new RunCampfire

@@ -17,7 +17,8 @@ namespace Hunter.Tests.EditMode
         {
             var quests = TribeQuestCatalog.All;
 
-            Assert.That(quests.Count, Is.EqualTo(5));
+            Assert.That(TribeQuestCatalog.Count, Is.EqualTo(quests.Length));
+            Assert.That(quests.Length, Is.EqualTo(5));
             Assert.That(quests[0].GoalKind, Is.EqualTo(TribeQuestGoalKind.BuildProject));
             Assert.That(quests[0].Target, Is.EqualTo(1));
             Assert.That(quests[0].RewardSupplies, Is.EqualTo(30));
@@ -78,6 +79,17 @@ namespace Hunter.Tests.EditMode
         }
 
         [Test]
+        public void GetVictoryTarget_ReturnsZeroForBuildQuestAndTargetForVictoryQuest()
+        {
+            var snapshot = CreateSnapshot();
+
+            Assert.That(TribeQuestRules.GetVictoryTarget(snapshot), Is.Zero);
+
+            snapshot.ActiveQuestIndex = 1;
+            Assert.That(TribeQuestRules.GetVictoryTarget(snapshot), Is.EqualTo(1));
+        }
+
+        [Test]
         public void RecordVictory_AdvancesVictoryQuestAndStopsAtTarget()
         {
             var progress = 0;
@@ -100,7 +112,7 @@ namespace Hunter.Tests.EditMode
         public void IsFinished_WhenActiveIndexReachesCatalogCount()
         {
             var snapshot = CreateSnapshot();
-            snapshot.ActiveQuestIndex = TribeQuestCatalog.All.Count;
+            snapshot.ActiveQuestIndex = TribeQuestCatalog.All.Length;
 
             Assert.That(TribeQuestRules.IsFinished(snapshot), Is.True);
             Assert.That(TribeQuestRules.GetActive(snapshot), Is.Null);

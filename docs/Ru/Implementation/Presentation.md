@@ -1,7 +1,7 @@
 # Presentation-слой
 
-Версия: v0.12  
-Обновлено: 26.11.2026
+Версия: v0.13  
+Обновлено: 01.12.2026
 
 ---
 
@@ -19,14 +19,18 @@
 | `Move` | Value (Vector2) | WASD | `Move` |
 | `Aim` | PassThrough (Vector2) | позиция мыши | `Aim` (мировые координаты) |
 | `Attack` | Button | ЛКМ | `AttackHeld` |
-| `Ability` | Button | ПКМ, Space | `AbilityPressed` |
+| `AbilityCharacter` | Button | 1 | `AbilityPressed` |
+| `AbilityShaman` | Button | 2 | `ShamanAbilityPressed` |
+| `AbilityPet` | Button | 3 | `PetAbilityPressed` |
 | `Exit` | Button | Esc | `ExitPressed` |
 
 Особенности:
 
 - `Aim` переводится из экранных координат в мировые через камеру.
 - `AttackHeld` — удержание, обычная атака повторяется по кулдауну.
-- `AbilityPressed` — только нажатие в текущем кадре.
+- `AutoAttack` не является действием ввода: `InputBridge` каждый кадр берёт его из `GameSettings.AutoAttack`. При включённой настройке `PlayerAttackSystem` бьёт ближайшего врага в радиусе без ЛКМ и без учёта прицела.
+- `AbilityPressed` — только нажатие клавиши 1 в текущем кадре; это кулдаун-способность персонажа.
+- `ShamanAbilityPressed` (клавиша 2) и `PetAbilityPressed` (клавиша 3) уже читаются и лежат в `PlayerInput`, но потребителей пока нет: Шатёр шамана и питомец остаются заглушками.
 - Сущность игрока ищется по `PlayerTag` и кэшируется; при уничтожении ищется заново.
 - Если `InputActionAsset` не назначен, компонент пишет ошибку и отключается.
 
@@ -415,6 +419,7 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
     MasterVolumeLabel + MasterVolumeSlider + MasterVolumeValue
     MusicVolumeLabel + MusicVolumeSlider + MusicVolumeValue
     SfxVolumeLabel + SfxVolumeSlider + SfxVolumeValue
+    AutoAttackToggle «Автоматическая атака»
     CloseButton «Закрыть»
 ```
 
@@ -424,8 +429,9 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 - Список языков строится из `LocalizationService.Languages`; подписи — `nativeName` из `translations.json` («Русский», «English») и от текущего языка не зависят.
 - Режимы окна: «Оконный» → `FullScreenMode.Windowed`, «Оконный без рамки» → `FullScreenMode.FullScreenWindow`, «Полноэкранный» → `FullScreenMode.ExclusiveFullScreen`. Подписи берутся из ключей `settings.screen_mode.*`.
 - Изменение разрешения или режима сразу вызывает `Screen.SetResolution`; изменение общей громкости — `AudioListener.volume`. Музыка и звуки в MVP только сохраняются: аудиоисточников в игре нет.
+- Галочка «Автоматическая атака» (`AutoAttackToggle`) включает и выключает `GameSettings.AutoAttack`. Значение сохраняется в `settings.json` и читается в `InputBridge` каждый кадр, поэтому следующая охота сразу идёт с выбранным режимом; настройки открываются только из меню, поэтому во время охоты переключить режим нельзя.
 - Смена языка в списке сразу вызывает `LocalizationService.SetLanguage`: все подписи с `LocalizedText` и тексты экранов охоты перерисовываются без перезагрузки сцены. Подписи самого окна (режимы, пометка текущего разрешения) пересобираются в следующем кадре через `_labelsRefreshRequested`, потому что менять содержимое `Dropdown` из его же обработчика нельзя.
-- Закрытие — кнопка «Закрыть» или Esc (`Keyboard.current.escapeKey`). Режим, разрешение и язык сохраняются сразу, громкость — при закрытии окна и в `OnApplicationQuit`; значения пишутся в файл `Saves/settings.json` (раздел 10.2) и переживают перезапуск.
+- Закрытие — кнопка «Закрыть» или Esc (`Keyboard.current.escapeKey`). Режим, разрешение и язык сохраняются сразу, громкость и автоатака — при закрытии окна и в `OnApplicationQuit`; значения пишутся в файл `Saves/settings.json` (раздел 10.2) и переживают перезапуск.
 - В редакторе `Screen.SetResolution` не меняет разрешение Game View, поэтому полноэкранный режим и выбор разрешения проверяются только в сборке.
 
 ### 10.2 Локализация и сохранение настроек
@@ -461,8 +467,8 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`, `GameSettingsData.cs`.
 
 - Значения хранятся в `persistentDataPath/Saves/settings.json` через `JsonSaveLoadSystem` из `Zeph1rrGameBase`; `PlayerPrefs` больше не используется. `GameSettings.SaveFilePath` возвращает полный путь для диагностики.
-- Формат файла: `masterVolume`, `musicVolume`, `sfxVolume` (0…1), `screenMode` (значение `ScreenModeOption`), `resolutionWidth`, `resolutionHeight` (0 — разрешение не сохранялось), `languageCode`.
-- `SetDisplay` и `SetLanguage` пишут файл сразу, `SetMasterVolume`/`SetMusicVolume`/`SetSfxVolume` только помечают изменение, а `Flush` записывает его при закрытии окна настроек и в `OnApplicationQuit`.
+- Формат файла: `masterVolume`, `musicVolume`, `sfxVolume` (0…1), `screenMode` (значение `ScreenModeOption`), `resolutionWidth`, `resolutionHeight` (0 — разрешение не сохранялось), `languageCode`, `autoAttack`.
+- `SetDisplay` и `SetLanguage` пишут файл сразу, `SetMasterVolume`/`SetMusicVolume`/`SetSfxVolume`/`SetAutoAttack` только помечают изменение, а `Flush` записывает его при закрытии окна настроек и в `OnApplicationQuit`.
 - Если файла нет или он не разобрался, берутся значения по умолчанию: громкости 100 %/80 %/100 %, оконный без рамки, системный язык или английский.
 - Настройки читаются до загрузки сцены; сохранённое разрешение сразу применяется через `Screen.SetResolution`.
 

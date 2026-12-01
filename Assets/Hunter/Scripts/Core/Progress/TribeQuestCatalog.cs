@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace Hunter.Core.Progress
 {
     /// <summary>Как игрок закрывает задание вождя.</summary>
@@ -70,8 +68,14 @@ namespace Hunter.Core.Progress
         private const int AllProjectsGoal = 3;
         private const int SingleVictoryGoal = 1;
 
+        /// <summary>
+        /// Число заданий. Дублирует длину <see cref="All"/>, потому что Burst-системы
+        /// не могут читать статический массив с managed-классами; совпадение проверяет тест.
+        /// </summary>
+        public const int Count = 5;
+
         /// <summary>Все задания цепочки в порядке выдачи.</summary>
-        public static readonly IReadOnlyList<TribeQuestDefinition> All = new[]
+        public static readonly TribeQuestDefinition[] All = new[]
         {
             new TribeQuestDefinition(
                 TribeQuestGoalKind.BuildProject,

@@ -23,6 +23,7 @@ namespace Hunter.Tests.PlayMode
         private const float PickupPositionX = 0.2f;
         private const int PickupValue = 5;
         private const float HealPickupDamage = 40f;
+        private const float LethalHealth = 1f;
         private const int DebugWave = 5;
         private const int FramesForCombat = 3;
 
@@ -243,7 +244,7 @@ namespace Hunter.Tests.PlayMode
             var enemy = _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
 
             var health = _scenario.EntityManager.GetComponentData<Health>(enemy);
-            health.Current = 1f;
+            health.Current = LethalHealth;
             _scenario.EntityManager.SetComponentData(enemy, health);
             _scenario.SetPlayerInput(new PlayerInput
             {
@@ -254,6 +255,41 @@ namespace Hunter.Tests.PlayMode
             _scenario.Step(FramesForCombat);
 
             Assert.That(_scenario.EntityManager.Exists(enemy), Is.False);
+        }
+
+        [Test]
+        public void PlayerAutoAttack_KillsEnemyWithoutInput()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            var enemy = _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+
+            var health = _scenario.EntityManager.GetComponentData<Health>(enemy);
+            health.Current = LethalHealth;
+            _scenario.EntityManager.SetComponentData(enemy, health);
+            _scenario.SetPlayerInput(new PlayerInput { AutoAttack = true });
+
+            _scenario.Step(FramesForCombat);
+
+            Assert.That(_scenario.EntityManager.Exists(enemy), Is.False);
+        }
+
+        [Test]
+        public void PlayerIdle_DoesNotAttackEnemy()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            var enemy = _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+
+            var health = _scenario.EntityManager.GetComponentData<Health>(enemy);
+            health.Current = LethalHealth;
+            _scenario.EntityManager.SetComponentData(enemy, health);
+            _scenario.SetPlayerInput(new PlayerInput
+            {
+                Aim = new float2(MeleePositionX, 0f)
+            });
+
+            _scenario.Step(FramesForCombat);
+
+            Assert.That(_scenario.EntityManager.Exists(enemy), Is.True);
         }
 
         [Test]

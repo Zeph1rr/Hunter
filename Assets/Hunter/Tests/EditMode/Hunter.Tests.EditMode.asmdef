@@ -9,6 +9,7 @@
         "Hunter.Presentation",
         "Unity.Collections",
         "Unity.Entities",
+        "Unity.InputSystem",
         "Unity.Mathematics",
         "Unity.Transforms"
     ],

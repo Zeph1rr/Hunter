@@ -24,6 +24,7 @@
     { "key": "settings.master_volume", "values": ["Общая громкость", "Master volume"] },
     { "key": "settings.music_volume", "values": ["Громкость музыки", "Music volume"] },
     { "key": "settings.sfx_volume", "values": ["Громкость звуков", "Sound effects volume"] },
+    { "key": "settings.auto_attack", "values": ["Автоматическая атака", "Auto attack"] },
 
     { "key": "hunt.start.subtitle", "values": ["Отбей 5 волн и выживи", "Survive 5 waves"] },
     { "key": "hunt.start.button", "values": ["Начать охоту", "Start hunt"] },

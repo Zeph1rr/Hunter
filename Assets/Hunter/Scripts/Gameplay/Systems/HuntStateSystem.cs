@@ -353,7 +353,7 @@ namespace Hunter.Gameplay.Systems
 
                 var quest = SystemAPI.GetComponentRW<RunQuest>(runEntity);
                 var questValue = quest.ValueRO;
-                TribeQuestRules.RecordVictory(questValue.ActiveQuestIndex, ref questValue.Progress);
+                TribeQuestRules.RecordVictory(questValue.VictoryTarget, ref questValue.Progress);
                 quest.ValueRW = questValue;
             }
             else if (phase == HuntPhase.Defeat)
