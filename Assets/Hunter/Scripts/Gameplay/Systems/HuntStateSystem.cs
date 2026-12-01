@@ -334,11 +334,13 @@ namespace Hunter.Gameplay.Systems
                 : RunRules.PercentScale;
 
             var run = SystemAPI.GetComponentRW<RunProgress>(runEntity);
+            var completedHuntNumber = run.ValueRO.HuntNumber;
             run.ValueRW.Supplies += wallet.Value * percent / RunRules.PercentScale;
             run.ValueRW.Relics += wallet.RelicValue * percent / RunRules.PercentScale;
-            run.ValueRW.HuntNumber += 1;
-            run.ValueRW.HuntsUntilCampfireEvent = math.max(0, run.ValueRW.HuntsUntilCampfireEvent - 1);
+            run.ValueRW.HuntNumber = completedHuntNumber + 1;
             run.ValueRW.SaveRequested = true;
+
+            SettleCampfire(ref state, runEntity, completedHuntNumber);
 
             var statistics = SystemAPI.GetComponentRW<RunStatistics>(runEntity);
             statistics.ValueRW.CompletedHunts += 1;
@@ -358,6 +360,32 @@ namespace Hunter.Gameplay.Systems
             {
                 statistics.ValueRW.Defeats += 1;
             }
+        }
+
+        /// <summary>
+        /// Завершает охоту для Большого костра: уменьшает срок баффа и разыгрывает
+        /// новое событие. Бросок выводится из seed улучшений текущей охоты,
+        /// поэтому каждая охота даёт свой результат, а сохранение фиксирует его.
+        /// </summary>
+        private void SettleCampfire(ref SystemState state, Entity runEntity, int completedHuntNumber)
+        {
+            var hunt = SystemAPI.GetSingleton<HuntState>();
+            var seed = hunt.UpgradeSeed ^ (uint)completedHuntNumber;
+            var random = new Unity.Mathematics.Random(
+                seed == 0u ? UpgradeRuleDefaults.FallbackSeed : seed);
+
+            var campfire = SystemAPI.GetComponentRW<RunCampfire>(runEntity);
+            var value = campfire.ValueRO;
+
+            CampfireEventRules.AdvanceAfterHunt(
+                completedHuntNumber,
+                random.NextFloat(),
+                random.NextFloat(),
+                ref value.EventIndex,
+                ref value.BuffId,
+                ref value.BuffHuntsLeft);
+
+            campfire.ValueRW = value;
         }
 
         private static void SetPhase(ref HuntState hunt, HuntPhase phase)

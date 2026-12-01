@@ -33,9 +33,6 @@ namespace Hunter.Gameplay.Components
         /// <summary>Реликвии — редкий ресурс.</summary>
         public int Relics;
 
-        /// <summary>Сколько охот осталось до следующего события у костра.</summary>
-        public int HuntsUntilCampfireEvent;
-
         /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
         public int LastBuildHuntNumber;
 
@@ -75,5 +72,16 @@ namespace Hunter.Gameplay.Components
     {
         public int ActiveQuestIndex;
         public int Progress;
+    }
+
+    /// <summary>
+    /// Событие Большого костра и временный бафф забега. Событие ждёт ответа,
+    /// пока игрок не выберет вариант; бафф действует ограниченное число охот.
+    /// </summary>
+    public struct RunCampfire : IComponentData
+    {
+        public int EventIndex;
+        public CampfireBuffId BuffId;
+        public int BuffHuntsLeft;
     }
 }

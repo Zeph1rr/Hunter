@@ -45,6 +45,7 @@ namespace Hunter.Gameplay.Bootstrap
                 typeof(RunProgress),
                 typeof(RunStatistics),
                 typeof(RunQuest),
+                typeof(RunCampfire),
                 typeof(RunBuilding),
                 typeof(RunUpgradeLevelElement));
 
@@ -55,7 +56,6 @@ namespace Hunter.Gameplay.Bootstrap
                 HuntNumber = snapshot.HuntNumber,
                 Supplies = snapshot.Supplies,
                 Relics = snapshot.Relics,
-                HuntsUntilCampfireEvent = snapshot.HuntsUntilCampfireEvent,
                 LastBuildHuntNumber = snapshot.LastBuildHuntNumber,
                 SaveRequested = false
             });
@@ -74,6 +74,13 @@ namespace Hunter.Gameplay.Bootstrap
             {
                 ActiveQuestIndex = snapshot.ActiveQuestIndex,
                 Progress = snapshot.QuestProgress
+            });
+
+            entityManager.SetComponentData(entity, new RunCampfire
+            {
+                EventIndex = snapshot.CampfireEventIndex,
+                BuffId = snapshot.CampfireBuffId,
+                BuffHuntsLeft = snapshot.CampfireBuffHuntsLeft
             });
 
             var buildings = entityManager.GetBuffer<RunBuilding>(entity);
@@ -107,6 +114,7 @@ namespace Hunter.Gameplay.Bootstrap
             var run = entityManager.GetComponentData<RunProgress>(entity);
             var statistics = entityManager.GetComponentData<RunStatistics>(entity);
             var quest = entityManager.GetComponentData<RunQuest>(entity);
+            var campfire = entityManager.GetComponentData<RunCampfire>(entity);
 
             var snapshot = new RunSnapshot
             {
@@ -115,7 +123,6 @@ namespace Hunter.Gameplay.Bootstrap
                 HuntNumber = run.HuntNumber,
                 Supplies = run.Supplies,
                 Relics = run.Relics,
-                HuntsUntilCampfireEvent = run.HuntsUntilCampfireEvent,
                 LastBuildHuntNumber = run.LastBuildHuntNumber,
                 CompletedHunts = statistics.CompletedHunts,
                 Victories = statistics.Victories,
@@ -124,7 +131,10 @@ namespace Hunter.Gameplay.Bootstrap
                 EnemiesKilled = statistics.EnemiesKilled,
                 RelicsCollected = statistics.RelicsCollected,
                 ActiveQuestIndex = quest.ActiveQuestIndex,
-                QuestProgress = quest.Progress
+                QuestProgress = quest.Progress,
+                CampfireEventIndex = campfire.EventIndex,
+                CampfireBuffId = campfire.BuffId,
+                CampfireBuffHuntsLeft = campfire.BuffHuntsLeft
             };
 
             var buildings = entityManager.GetBuffer<RunBuilding>(entity, true);

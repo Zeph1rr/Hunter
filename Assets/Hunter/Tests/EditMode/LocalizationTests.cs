@@ -34,7 +34,8 @@ namespace Hunter.Tests.EditMode
             "tribe.card.next_hunt",
             "tribe.card.ready_resources",
             "tribe.card.hunter_tent_status",
-            "tribe.card.campfire_status",
+            "tribe.card.campfire_idle",
+            "tribe.card.campfire_buff",
             "tribe.card.save_failed",
             "tribe.card.save_exit",
             "tribe.card.quest_status",
@@ -198,6 +199,27 @@ namespace Hunter.Tests.EditMode
                 Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
                 Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
             }
+        }
+
+        [Test]
+        public void CampfireEventCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            foreach (var definition in CampfireEventCatalog.All)
+            {
+                Assert.That(table.Contains(definition.TitleKey), Is.True, definition.TitleKey);
+                Assert.That(table.Contains(definition.DescriptionKey), Is.True, definition.DescriptionKey);
+
+                foreach (var option in definition.Options)
+                {
+                    Assert.That(table.Contains(option.TextKey), Is.True, option.TextKey);
+                }
+            }
+
+            Assert.That(table.Contains(CampfireEventCatalog.DeclineKey), Is.True);
+            Assert.That(table.Contains(CampfireBuffRules.GetTitleKey(CampfireBuffId.Feast)), Is.True);
+            Assert.That(table.Contains(CampfireBuffRules.GetTitleKey(CampfireBuffId.HerbalBrew)), Is.True);
         }
 
         private static void AssertBuildingKeys(LocalizationTable table, BuildingId buildingId)

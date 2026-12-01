@@ -38,8 +38,14 @@ namespace Hunter.Core.Progress
         /// <summary>Реликвии — редкий ресурс.</summary>
         public int Relics;
 
-        /// <summary>Сколько охот осталось до следующего события у костра.</summary>
-        public int HuntsUntilCampfireEvent = RunRules.FirstCampfireEventDelay;
+        /// <summary>Событие костра, ожидающее ответа; −1 — события нет.</summary>
+        public int CampfireEventIndex = CampfireEventRules.NoEventIndex;
+
+        /// <summary>Активный временный бафф костра.</summary>
+        public CampfireBuffId CampfireBuffId = CampfireBuffId.None;
+
+        /// <summary>Сколько охот осталось действовать баффу.</summary>
+        public int CampfireBuffHuntsLeft;
 
         /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
         public int LastBuildHuntNumber = TribeBuildingRules.NoBuildHuntNumber;
@@ -84,8 +90,7 @@ namespace Hunter.Core.Progress
             {
                 CharacterName = CharacterNameRules.Normalize(characterName),
                 SlotIndex = slotIndex,
-                HuntNumber = RunRules.FirstHuntNumber,
-                HuntsUntilCampfireEvent = RunRules.FirstCampfireEventDelay
+                HuntNumber = RunRules.FirstHuntNumber
             };
         }
 
@@ -99,7 +104,9 @@ namespace Hunter.Core.Progress
                 HuntNumber = HuntNumber,
                 Supplies = Supplies,
                 Relics = Relics,
-                HuntsUntilCampfireEvent = HuntsUntilCampfireEvent,
+                CampfireEventIndex = CampfireEventIndex,
+                CampfireBuffId = CampfireBuffId,
+                CampfireBuffHuntsLeft = CampfireBuffHuntsLeft,
                 LastBuildHuntNumber = LastBuildHuntNumber,
                 Buildings = new List<BuildingId>(Buildings),
                 Upgrades = new List<RunUpgradeLevel>(Upgrades),

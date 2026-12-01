@@ -26,11 +26,15 @@ namespace Hunter.Tests.EditMode
         private const int HeaderLength = MagicLength + VersionLength + ChecksumLength;
         private const int LegacyVersion = 1;
         private const int SecondLegacyVersion = 2;
+        private const int ThirdLegacyVersion = 3;
+        private const int CampfireEventIndex = 1;
 
-        // Хвост текущей версии: LastBuildHuntNumber, EnemiesKilled, RelicsCollected,
-        // ActiveQuestIndex и QuestProgress.
-        private const int CurrentTailLength = sizeof(int) * 5;
-        private const int SecondVersionTailLength = sizeof(int);
+        // Смещение сразу после полей SlotIndex, SavedAtUtcTicks, HuntNumber, Supplies и Relics.
+        private const int RelicsEndOffset = sizeof(int) + sizeof(long) + sizeof(int) * 3;
+
+        // Хвост четвёртой версии: бафф, срок баффа и событие костра.
+        private const int CampfireFieldsLength = sizeof(int) * 3;
+        private const int QuestFieldsLength = sizeof(int) * 4;
         private const uint FnvOffsetBasis = 2166136261u;
         private const uint FnvPrime = 16777619u;
 
@@ -89,7 +93,9 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.HuntNumber, Is.EqualTo(HuntNumber));
             Assert.That(restored.Supplies, Is.EqualTo(Supplies));
             Assert.That(restored.Relics, Is.EqualTo(Relics));
-            Assert.That(restored.HuntsUntilCampfireEvent, Is.EqualTo(1));
+            Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventIndex));
+            Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.Feast));
+            Assert.That(restored.CampfireBuffHuntsLeft, Is.EqualTo(1));
             Assert.That(restored.LastBuildHuntNumber, Is.EqualTo(2));
             Assert.That(restored.CompletedHunts, Is.EqualTo(3));
             Assert.That(restored.Victories, Is.EqualTo(2));
@@ -108,16 +114,7 @@ namespace Hunter.Tests.EditMode
         [Test]
         public void RunSaveFormat_ReadsVersionOneWithoutBuildHuntNumber()
         {
-            var current = RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot));
-            var payloadLength = current.Length - HeaderLength - CurrentTailLength;
-            var payload = new byte[payloadLength];
-            Array.Copy(current, HeaderLength, payload, 0, payloadLength);
-
-            var legacy = new byte[HeaderLength + payloadLength];
-            Array.Copy(Magic, 0, legacy, 0, MagicLength);
-            BitConverter.GetBytes(LegacyVersion).CopyTo(legacy, MagicLength);
-            BitConverter.GetBytes(ComputeChecksum(payload)).CopyTo(legacy, MagicLength + VersionLength);
-            Array.Copy(payload, 0, legacy, HeaderLength, payloadLength);
+            var legacy = BuildLegacySave(RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot)), LegacyVersion);
 
             Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
             Assert.That(restored.CharacterName, Is.EqualTo(FirstName));
@@ -125,22 +122,16 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.EnemiesKilled, Is.Zero);
             Assert.That(restored.RelicsCollected, Is.Zero);
             Assert.That(restored.ActiveQuestIndex, Is.EqualTo(TribeQuestRules.FirstQuestIndex));
+            Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventRules.NoEventIndex));
+            Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.None));
+            Assert.That(restored.CampfireBuffHuntsLeft, Is.Zero);
             Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
         }
 
         [Test]
         public void RunSaveFormat_ReadsVersionTwoWithoutQuestAndTrophyFields()
         {
-            var current = RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot));
-            var payloadLength = current.Length - HeaderLength - CurrentTailLength + SecondVersionTailLength;
-            var payload = new byte[payloadLength];
-            Array.Copy(current, HeaderLength, payload, 0, payloadLength);
-
-            var legacy = new byte[HeaderLength + payloadLength];
-            Array.Copy(Magic, 0, legacy, 0, MagicLength);
-            BitConverter.GetBytes(SecondLegacyVersion).CopyTo(legacy, MagicLength);
-            BitConverter.GetBytes(ComputeChecksum(payload)).CopyTo(legacy, MagicLength + VersionLength);
-            Array.Copy(payload, 0, legacy, HeaderLength, payloadLength);
+            var legacy = BuildLegacySave(RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot)), SecondLegacyVersion);
 
             Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
             Assert.That(restored.LastBuildHuntNumber, Is.EqualTo(2));
@@ -148,6 +139,20 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.RelicsCollected, Is.Zero);
             Assert.That(restored.ActiveQuestIndex, Is.EqualTo(TribeQuestRules.FirstQuestIndex));
             Assert.That(restored.QuestProgress, Is.Zero);
+            Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventRules.NoEventIndex));
+        }
+
+        [Test]
+        public void RunSaveFormat_ReadsVersionThreeWithoutCampfireFields()
+        {
+            var legacy = BuildLegacySave(RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot)), ThirdLegacyVersion);
+
+            Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
+            Assert.That(restored.EnemiesKilled, Is.EqualTo(57));
+            Assert.That(restored.ActiveQuestIndex, Is.EqualTo(2));
+            Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventRules.NoEventIndex));
+            Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.None));
+            Assert.That(restored.CampfireBuffHuntsLeft, Is.Zero);
         }
 
         [Test]
@@ -257,7 +262,9 @@ namespace Hunter.Tests.EditMode
             snapshot.HuntNumber = HuntNumber;
             snapshot.Supplies = Supplies;
             snapshot.Relics = Relics;
-            snapshot.HuntsUntilCampfireEvent = 1;
+            snapshot.CampfireEventIndex = CampfireEventIndex;
+            snapshot.CampfireBuffId = CampfireBuffId.Feast;
+            snapshot.CampfireBuffHuntsLeft = 1;
             snapshot.LastBuildHuntNumber = 2;
             snapshot.CompletedHunts = 3;
             snapshot.Victories = 2;
@@ -272,6 +279,46 @@ namespace Hunter.Tests.EditMode
             snapshot.Upgrades.Add(new RunUpgradeLevel { UpgradeId = (int)Hunter.Core.UpgradeId.Damage, Level = 1 });
             snapshot.Upgrades.Add(new RunUpgradeLevel { UpgradeId = (int)Hunter.Core.UpgradeId.MaxHealth, Level = 2 });
             return snapshot;
+        }
+
+        /// <summary>
+        /// Собирает сейв старой версии из текущего: убирает поля костра, возвращает
+        /// устаревший счётчик охот и отрезает поля, которых в старой версии не было.
+        /// </summary>
+        private static byte[] BuildLegacySave(byte[] current, int version)
+        {
+            var payloadLength = current.Length - HeaderLength - CampfireFieldsLength;
+            var withoutCampfire = new byte[payloadLength];
+            Array.Copy(current, HeaderLength, withoutCampfire, 0, payloadLength);
+
+            // Поля версий 1–3 начинаются после Реликвий устаревшим счётчиком охот.
+            var withLegacyField = new byte[payloadLength + sizeof(int)];
+            Array.Copy(withoutCampfire, 0, withLegacyField, 0, RelicsEndOffset);
+            Array.Copy(
+                withoutCampfire,
+                RelicsEndOffset,
+                withLegacyField,
+                RelicsEndOffset + sizeof(int),
+                payloadLength - RelicsEndOffset);
+
+            // В версии 2 не было трофеев и задания, в версии 1 — ещё и номера последней постройки.
+            var trimmedLength = withLegacyField.Length - (version switch
+            {
+                ThirdLegacyVersion => 0,
+                SecondLegacyVersion => QuestFieldsLength,
+                LegacyVersion => QuestFieldsLength + sizeof(int),
+                _ => throw new ArgumentOutOfRangeException(nameof(version))
+            });
+
+            var payload = new byte[trimmedLength];
+            Array.Copy(withLegacyField, payload, trimmedLength);
+
+            var legacy = new byte[HeaderLength + trimmedLength];
+            Array.Copy(Magic, 0, legacy, 0, MagicLength);
+            BitConverter.GetBytes(version).CopyTo(legacy, MagicLength);
+            BitConverter.GetBytes(ComputeChecksum(payload)).CopyTo(legacy, MagicLength + VersionLength);
+            Array.Copy(payload, 0, legacy, HeaderLength, trimmedLength);
+            return legacy;
         }
 
         /// <summary>FNV-1a по полезным данным: тем же алгоритмом пользуется формат сейва.</summary>

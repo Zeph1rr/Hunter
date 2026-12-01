@@ -12,12 +12,13 @@ namespace Hunter.Core.Progress
     public static class RunSaveFormat
     {
         /// <summary>Текущая версия формата. При изменении состава полей увеличивается.</summary>
-        public const int CurrentVersion = 3;
+        public const int CurrentVersion = 4;
 
         /// <summary>
         /// Самая старая версия, которую ещё можно прочитать. Версия 1 не знает
         /// о номере охоты последней постройки, версия 2 — о статистике трофеев
-        /// и состоянии задания вождя; отсутствующие поля читаются нулями.
+        /// и состоянии задания вождя, версия 3 — о событии костра и временном баффе;
+        /// отсутствующие поля читаются нулями.
         /// </summary>
         public const int MinimumSupportedVersion = 1;
 
@@ -238,7 +239,6 @@ namespace Hunter.Core.Progress
             writer.Write(snapshot.HuntNumber);
             writer.Write(snapshot.Supplies);
             writer.Write(snapshot.Relics);
-            writer.Write(snapshot.HuntsUntilCampfireEvent);
             writer.Write(snapshot.CompletedHunts);
             writer.Write(snapshot.Victories);
             writer.Write(snapshot.Defeats);
@@ -268,6 +268,11 @@ namespace Hunter.Core.Progress
             writer.Write(snapshot.RelicsCollected);
             writer.Write(snapshot.ActiveQuestIndex);
             writer.Write(snapshot.QuestProgress);
+
+            // Поля четвёртой версии: событие Большого костра и временный бафф.
+            writer.Write((int)snapshot.CampfireBuffId);
+            writer.Write(snapshot.CampfireBuffHuntsLeft);
+            writer.Write(snapshot.CampfireEventIndex);
         }
 
         private static RunSnapshot ReadPayload(BinaryReader reader, int version)
@@ -278,14 +283,20 @@ namespace Hunter.Core.Progress
                 SavedAtUtcTicks = reader.ReadInt64(),
                 HuntNumber = reader.ReadInt32(),
                 Supplies = reader.ReadInt32(),
-                Relics = reader.ReadInt32(),
-                HuntsUntilCampfireEvent = reader.ReadInt32(),
-                CompletedHunts = reader.ReadInt32(),
-                Victories = reader.ReadInt32(),
-                Defeats = reader.ReadInt32(),
-                BossesKilled = reader.ReadInt32(),
-                CharacterName = reader.ReadString()
+                Relics = reader.ReadInt32()
             };
+
+            // Версии 1–3 хранили счётчик охот до события; версия 4 заменила его шансом.
+            if (version < 4)
+            {
+                reader.ReadInt32();
+            }
+
+            snapshot.CompletedHunts = reader.ReadInt32();
+            snapshot.Victories = reader.ReadInt32();
+            snapshot.Defeats = reader.ReadInt32();
+            snapshot.BossesKilled = reader.ReadInt32();
+            snapshot.CharacterName = reader.ReadString();
 
             var buildingCount = reader.ReadInt32();
             if (buildingCount < 0)
@@ -329,6 +340,21 @@ namespace Hunter.Core.Progress
                 snapshot.RelicsCollected = reader.ReadInt32();
                 snapshot.ActiveQuestIndex = reader.ReadInt32();
                 snapshot.QuestProgress = reader.ReadInt32();
+            }
+
+            // Поля четвёртой версии: сейвы версий 1–3 читаются без события и баффа.
+            if (version >= 4)
+            {
+                var buffId = (CampfireBuffId)reader.ReadInt32();
+                snapshot.CampfireBuffId = CampfireBuffRules.IsKnown(buffId)
+                    ? buffId
+                    : CampfireBuffId.None;
+                snapshot.CampfireBuffHuntsLeft = reader.ReadInt32();
+
+                var eventIndex = reader.ReadInt32();
+                snapshot.CampfireEventIndex = CampfireEventRules.IsActive(eventIndex)
+                    ? eventIndex
+                    : CampfireEventRules.NoEventIndex;
             }
 
             return snapshot;

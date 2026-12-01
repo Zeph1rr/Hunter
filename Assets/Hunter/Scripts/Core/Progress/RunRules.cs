@@ -23,9 +23,6 @@ namespace Hunter.Core.Progress
         /// <summary>Множитель процентов: 100% — полная награда.</summary>
         public const int PercentScale = 100;
 
-        /// <summary>Сколько охот проходит до первого события у костра.</summary>
-        public const int FirstCampfireEventDelay = 2;
-
         /// <summary>Сколько Припасов даёт босс.</summary>
         public const int BossSupplyDrop = 10;
 

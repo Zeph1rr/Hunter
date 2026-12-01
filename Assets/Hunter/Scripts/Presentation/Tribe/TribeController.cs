@@ -31,7 +31,8 @@ namespace Hunter.Presentation.Tribe
         private const string ReadyResourcesKey = "tribe.card.ready_resources";
         private const string ResourcesKey = "tribe.card.resources";
         private const string HunterTentStatusKey = "tribe.card.hunter_tent_status";
-        private const string CampfireStatusKey = "tribe.card.campfire_status";
+        private const string CampfireIdleKey = "tribe.card.campfire_idle";
+        private const string CampfireBuffKey = "tribe.card.campfire_buff";
         private const string ChiefTentNoProjectsKey = "tribe.card.chief_tent_no_projects";
         private const string BuildLimitKey = "tribe.card.build_limit";
         private const string InsufficientKey = "tribe.card.insufficient";
@@ -70,6 +71,7 @@ namespace Hunter.Presentation.Tribe
         private const float RowSpacing = 3f;
 
         [SerializeField] private Text _nameText;
+        [SerializeField] private GameObject _campfireEventIndicator;
         [SerializeField] private TribeBuildingButton[] _buildingButtons = Array.Empty<TribeBuildingButton>();
         [SerializeField] private GameObject _cardRoot;
         [SerializeField] private Text _cardTitle;
@@ -156,6 +158,7 @@ namespace Hunter.Presentation.Tribe
             }
 
             if (_nameText == null ||
+                _campfireEventIndicator == null ||
                 _buildingButtons == null ||
                 _buildingButtons.Length == 0 ||
                 _cardRoot == null ||
@@ -211,7 +214,14 @@ namespace Hunter.Presentation.Tribe
                 : EmptyName;
 
             _nameText.text = LocalizationService.Format(NameKey, characterName);
+            RefreshCampfireIndicator();
             RefreshBuildingButtons();
+        }
+
+        /// <summary>Знак над костром горит, пока событие ждёт ответа.</summary>
+        private void RefreshCampfireIndicator()
+        {
+            _campfireEventIndicator.SetActive(CampfireEventRules.IsActive(_snapshot));
         }
 
         /// <summary>
@@ -334,6 +344,14 @@ namespace Hunter.Presentation.Tribe
         /// </summary>
         private string CreateDescription(BuildingId buildingId)
         {
+            if (buildingId == BuildingId.GreatCampfire)
+            {
+                var campfireEvent = CampfireEventRules.GetActive(_snapshot);
+                return campfireEvent == null
+                    ? LocalizationService.Get(TribeBuildingCatalog.GetDescriptionKey(buildingId))
+                    : LocalizationService.Get(campfireEvent.DescriptionKey);
+            }
+
             if (buildingId != BuildingId.ChiefTent || _snapshot == null)
             {
                 return LocalizationService.Get(TribeBuildingCatalog.GetDescriptionKey(buildingId));
@@ -355,6 +373,9 @@ namespace Hunter.Presentation.Tribe
         {
             switch (buildingId)
             {
+                case BuildingId.GreatCampfire:
+                    return FillCampfireRows();
+
                 case BuildingId.ChiefTent:
                     return FillChiefTentRows();
 
@@ -367,6 +388,38 @@ namespace Hunter.Presentation.Tribe
                 default:
                     return false;
             }
+        }
+
+        /// <summary>Варианты ответа на событие костра; недоступные строки не нажимаются.</summary>
+        private bool FillCampfireRows()
+        {
+            if (_snapshot == null)
+            {
+                return false;
+            }
+
+            var definition = CampfireEventRules.GetActive(_snapshot);
+            if (definition == null)
+            {
+                return false;
+            }
+
+            for (var index = 0; index < definition.Options.Count; index++)
+            {
+                var option = definition.Options[index];
+                var affordable = CampfireEventRules.IsOptionAvailable(_snapshot, option);
+                var label = LocalizationService.Get(option.TextKey);
+
+                if (!affordable)
+                {
+                    label = AppendHint(label, LocalizationService.Get(InsufficientKey));
+                }
+
+                var capturedIndex = index;
+                AddRow(label, affordable, () => OnCampfireOptionSelected(capturedIndex));
+            }
+
+            return definition.Options.Count > 0;
         }
 
         /// <summary>Проекты вождя: доступные по победам и ещё не построенные.</summary>
@@ -563,7 +616,7 @@ namespace Hunter.Presentation.Tribe
                     return Combine(prefix, LocalizationService.Get(HunterTentStatusKey));
 
                 case BuildingId.GreatCampfire:
-                    return Combine(prefix, LocalizationService.Get(CampfireStatusKey));
+                    return Combine(prefix, CreateCampfireStatus());
 
                 case BuildingId.ChiefTent:
                     return Combine(prefix, CreateChiefTentStatus(hasRows));
@@ -635,6 +688,30 @@ namespace Hunter.Presentation.Tribe
             return resources;
         }
 
+        /// <summary>Ресурсы и активный бафф; без события костёр подсказывает, когда ждать новое.</summary>
+        private string CreateCampfireStatus()
+        {
+            if (_snapshot == null)
+            {
+                return string.Empty;
+            }
+
+            var resources = CreateResourcesLine();
+            if (_snapshot.CampfireBuffHuntsLeft > 0 && _snapshot.CampfireBuffId != CampfireBuffId.None)
+            {
+                var titleKey = CampfireBuffRules.GetTitleKey(_snapshot.CampfireBuffId);
+                var buff = LocalizationService.Format(CampfireBuffKey, LocalizationService.Get(titleKey));
+                return Combine(resources, buff);
+            }
+
+            if (!CampfireEventRules.IsActive(_snapshot))
+            {
+                return Combine(resources, LocalizationService.Get(CampfireIdleKey));
+            }
+
+            return resources;
+        }
+
         private string CreateResourcesLine()
         {
             return _snapshot == null
@@ -681,8 +758,19 @@ namespace Hunter.Presentation.Tribe
                 return;
             }
 
+            AddUpgradeLevel(entityManager, runEntity, id);
+
+            var run = entityManager.GetComponentData<RunProgress>(runEntity);
+            run.Supplies -= cost;
+            entityManager.SetComponentData(runEntity, run);
+
+            PersistAndRefresh();
+        }
+
+        /// <summary>Добавляет уровень постоянного улучшения, создавая запись при первой покупке.</summary>
+        private static void AddUpgradeLevel(EntityManager entityManager, Entity runEntity, UpgradeId id)
+        {
             var upgrades = entityManager.GetBuffer<RunUpgradeLevelElement>(runEntity);
-            var found = false;
             for (var index = 0; index < upgrades.Length; index++)
             {
                 if (upgrades[index].Id != id)
@@ -693,18 +781,71 @@ namespace Hunter.Presentation.Tribe
                 var element = upgrades[index];
                 element.Level += 1;
                 upgrades[index] = element;
-                found = true;
-                break;
+                return;
             }
 
-            if (!found)
+            upgrades.Add(new RunUpgradeLevelElement { Id = id, Level = 1 });
+        }
+
+        /// <summary>
+        /// Ответ на событие костра: ресурсы, постоянное улучшение и временный бафф.
+        /// Событие снимается, забег сразу пишется в файл.
+        /// </summary>
+        private void OnCampfireOptionSelected(int optionIndex)
+        {
+            if (_snapshot == null)
             {
-                upgrades.Add(new RunUpgradeLevelElement { Id = id, Level = 1 });
+                return;
+            }
+
+            var definition = CampfireEventRules.GetActive(_snapshot);
+            if (definition == null || optionIndex < 0 || optionIndex >= definition.Options.Count)
+            {
+                return;
+            }
+
+            var option = definition.Options[optionIndex];
+            if (!CampfireEventRules.IsOptionAvailable(_snapshot, option))
+            {
+                return;
+            }
+
+            if (!TryGetRun(out var entityManager, out var runEntity))
+            {
+                return;
             }
 
             var run = entityManager.GetComponentData<RunProgress>(runEntity);
-            run.Supplies -= cost;
+            run.Supplies = CampfireEventRules.ApplyDelta(run.Supplies, option.SuppliesDelta);
+            run.Relics = CampfireEventRules.ApplyDelta(run.Relics, option.RelicsDelta);
             entityManager.SetComponentData(runEntity, run);
+
+            if (option.PermanentUpgrade.HasValue)
+            {
+                AddUpgradeLevel(entityManager, runEntity, option.PermanentUpgrade.Value);
+            }
+
+            var hasCampfire = entityManager.HasComponent<RunCampfire>(runEntity);
+            var campfire = hasCampfire
+                ? entityManager.GetComponentData<RunCampfire>(runEntity)
+                : default;
+
+            if (option.BuffId != CampfireBuffId.None)
+            {
+                campfire.BuffId = option.BuffId;
+                campfire.BuffHuntsLeft = CampfireBuffRules.DurationHunts;
+            }
+
+            campfire.EventIndex = CampfireEventRules.NoEventIndex;
+
+            if (hasCampfire)
+            {
+                entityManager.SetComponentData(runEntity, campfire);
+            }
+            else
+            {
+                entityManager.AddComponentData(runEntity, campfire);
+            }
 
             PersistAndRefresh();
         }

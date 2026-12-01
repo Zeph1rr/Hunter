@@ -129,19 +129,23 @@ namespace Hunter.Gameplay.Bootstrap
 
         private void CreatePlayer(EntityManager entityManager)
         {
-            // Постоянные улучшения жрицы прибавляются к стартовым характеристикам.
+            // Постоянные улучшения жрицы и временный бафф костра прибавляются к стартовым характеристикам.
             var stats = CreatePermanentStats(entityManager);
+            var buff = CampfireBuffRules.GetEffects(ReadActiveBuff(entityManager));
+            var damage = _playerDamage * buff.DamageMultiplier;
+            var attackCooldown = stats.AttackCooldown * buff.AttackCooldownMultiplier;
+            var moveSpeed = stats.MoveSpeed * buff.MoveSpeedMultiplier;
             var playerEntity = entityManager.CreateEntity();
 
             entityManager.AddComponentData(playerEntity, new PlayerTag());
-            entityManager.AddComponentData(playerEntity, new MoveSpeed { Value = stats.MoveSpeed });
+            entityManager.AddComponentData(playerEntity, new MoveSpeed { Value = moveSpeed });
             entityManager.AddComponentData(playerEntity, new PlayerInput());
             entityManager.AddComponentData(playerEntity, new PlayerBaseStats
             {
                 MaxHealth = stats.MaxHealth,
-                Damage = _playerDamage,
-                AttackCooldown = stats.AttackCooldown,
-                MoveSpeed = stats.MoveSpeed,
+                Damage = damage,
+                AttackCooldown = attackCooldown,
+                MoveSpeed = moveSpeed,
                 AbilityCooldown = _playerAbilityCooldown,
                 SplashRadius = _playerSplashRadius
             });
@@ -154,9 +158,9 @@ namespace Hunter.Gameplay.Bootstrap
             entityManager.AddComponentData(playerEntity, new Armor { Value = stats.Armor });
             entityManager.AddComponentData(playerEntity, new AttackStats
             {
-                Damage = _playerDamage,
+                Damage = damage,
                 Range = _playerAttackRange,
-                Cooldown = stats.AttackCooldown,
+                Cooldown = attackCooldown,
                 Remaining = 0f,
                 Shape = AttackShape.Splash,
                 Radius = _playerSplashRadius,
@@ -206,6 +210,23 @@ namespace Hunter.Gameplay.Bootstrap
             }
 
             return stats;
+        }
+
+        /// <summary>
+        /// Временный бафф костра из сущности забега. Без сущности забега или с истёкшим
+        /// сроком возвращается «баффа нет».
+        /// </summary>
+        private static CampfireBuffId ReadActiveBuff(EntityManager entityManager)
+        {
+            var runEntity = RunStateFactory.Find(entityManager);
+            if (runEntity == Entity.Null ||
+                !entityManager.HasComponent<RunCampfire>(runEntity))
+            {
+                return CampfireBuffId.None;
+            }
+
+            var campfire = entityManager.GetComponentData<RunCampfire>(runEntity);
+            return campfire.BuffHuntsLeft > 0 ? campfire.BuffId : CampfireBuffId.None;
         }
 
         /// <summary>Передаёт каталог врагов системам спавна и фаз босса.</summary>
