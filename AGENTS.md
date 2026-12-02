@@ -19,7 +19,7 @@
 
 - Unity **6000.6.8f1** project ("Hunter") created from the 2D cross-platform template. The MVP is feature-complete (M0–M6.10 done: gameplay, upgrades, boss, menu, localization, settings file, permanent tests, Windows build). The tribe hub is in progress: stages 1–5 are done and documented as M7.1–M7.5 in `docs/Ru/Implementation/Milestones.md`; the plan lives in `docs/Ru/plans/hub.md`. `docs/Ru/Design/` holds the game design, `docs/Ru/plans/mvp.md` — the MVP plan, `docs/Ru/Implementation/` — what is actually implemented.
 - The project is a git repository with a Unity `.gitignore` (generated folders, `Builds`, IDE files) and a `README.md`. There are still no CLI build/test scripts and no checked-in `.sln`/`.csproj`. Do not reach for npm/dotnet commands; compile, test and build by opening the project in the matching Unity editor.
-- CI is `.github/workflows/tests.yml`: on every push (and manually) GitHub runs EditMode and PlayMode through `game-ci/unity-test-runner` with `unityVersion: auto`, caches `Library` and uploads `artifacts` as `test-results`. It needs the `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` repository secrets.
+- CI is `.github/workflows/tests.yml`: on every push (and manually) GitHub runs EditMode and PlayMode through `game-ci/unity-test-runner` with `unityVersion: auto`, caches `Library` and uploads `artifacts` as `test-results`. It needs the `UNITY_LICENSE`, `UNITY_EMAIL` and `UNITY_PASSWORD` repository secrets. Before the run it deletes unused runner tooling (`.NET`, Android SDK, GHC, CodeQL, boost) so the ~15 GB Unity image fits on disk.
 
 ## First steps
 

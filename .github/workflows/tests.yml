@@ -35,6 +35,19 @@ jobs:
         with:
           fetch-depth: 1
 
+      # Образ Unityci занимает ~15 ГБ после распаковки, а на раннере предустановлено
+      # много лишнего для Unity софта. Без очистки распаковка падает с no space left.
+      - name: Освободить место на раннере
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
       # Library ускоряет импорт ассетов и компиляцию между прогонами.
       - name: Кэш Library
         uses: actions/cache@v4
