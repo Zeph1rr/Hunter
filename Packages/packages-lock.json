@@ -390,7 +390,7 @@
       "url": "https://packages.unity.com"
     },
     "com.zeph1rr.zeph1rrgamebase": {
-      "version": "git@github.com:Zeph1rr/Zeph1rrGameBase.git#4f1c69a86f83dbfd15f61cae90fed09cd8fda8a3",
+      "version": "https://github.com/Zeph1rr/Zeph1rrGameBase.git#4f1c69a86f83dbfd15f61cae90fed09cd8fda8a3",
       "depth": 0,
       "source": "git",
       "dependencies": {},

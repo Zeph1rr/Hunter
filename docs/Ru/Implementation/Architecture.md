@@ -360,6 +360,6 @@ Assets/Hunter/
       EditorLogFilter.cs
 ```
 
-Пакет сохранения `com.zeph1rr.zeph1rrgamebase` подключён в `Packages/manifest.json` по SSH с пином на коммит и живёт в `Library/PackageCache`; его сборка `Zeph1rrGameBase` доступна только `Hunter.Presentation`.
+Пакет сохранения `com.zeph1rr.zeph1rrgamebase` подключён в `Packages/manifest.json` по HTTPS с пином на коммит и живёт в `Library/PackageCache`; его сборка `Zeph1rrGameBase` доступна только `Hunter.Presentation`.
 
 Подробности по ECS — [[ECS]], по визуализации — [[Presentation]].

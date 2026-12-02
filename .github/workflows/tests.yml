@@ -3,8 +3,7 @@
 # Нужные секреты репозитория (Settings > Secrets and variables > Actions):
 #   UNITY_LICENSE  — содержимое файла лицензии Unity (.ulf);
 #   UNITY_EMAIL    — почта аккаунта Unity;
-#   UNITY_PASSWORD — пароль аккаунта Unity;
-#   UNITY_SERIAL   — серийный номер Unity Pro, если используется (иначе можно не задавать).
+#   UNITY_PASSWORD — пароль аккаунта Unity.
 #
 # GITHUB_TOKEN Actions выдаёт сам: он нужен game-ci для публикации статуса.
 
@@ -45,13 +44,7 @@ jobs:
           restore-keys: |
             Library-${{ runner.os }}-
 
-      # В манифесте пакет Zeph1rrGameBase указан по SSH, а у раннера нет ключа.
-      # Репозиторий пакета публичный, поэтому для CI достаточно HTTPS.
-      - name: Перевести пакет Zeph1rrGameBase на HTTPS
-        run: |
-          sed -i 's#git@github.com:#https://github.com:#g' Packages/manifest.json
-          sed -i 's#git@github.com:#https://github.com:#g' Packages/packages-lock.json
-
+      # Пакет Zeph1rrGameBase подключён по HTTPS, поэтому раннеру не нужен SSH-ключ.
       - name: Прогнать тесты
         id: tests
         uses: game-ci/unity-test-runner@v4
@@ -59,7 +52,6 @@ jobs:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
           unityVersion: auto
           testMode: all
