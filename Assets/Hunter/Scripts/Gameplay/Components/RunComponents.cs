@@ -36,6 +36,17 @@ namespace Hunter.Gameplay.Components
         /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
         public int LastBuildHuntNumber;
 
+        /// <summary>
+        /// Действует дебафф «Позор племени»: следующая охота принесёт вдвое меньше ресурсов.
+        /// </summary>
+        public bool ShameActive;
+
+        /// <summary>
+        /// Забег завершён изгнанием: система сохранения удаляет файл слота.
+        /// Флаг снимает система сохранения.
+        /// </summary>
+        public bool ExpulsionRequested;
+
         /// <summary>Прогресс изменился и должен быть записан в файл. Флаг снимает система сохранения.</summary>
         public bool SaveRequested;
     }
@@ -65,13 +76,17 @@ namespace Hunter.Gameplay.Components
     }
 
     /// <summary>
-    /// Состояние сюжетной цепочки вождя: номер текущего задания и засчитанные
-    /// победы. Цели по постройкам вычисляются из буфера зданий, поэтому отдельно не хранятся.
+    /// Состояние сюжетной цепочки вождя: номер текущего задания, засчитанные
+    /// победы и цель по победам. Цели по постройкам вычисляются из буфера зданий,
+    /// поэтому отдельно не хранятся.
     /// </summary>
     public struct RunQuest : IComponentData
     {
         public int ActiveQuestIndex;
         public int Progress;
+
+        /// <summary>Цель по победам; 0 — текущее задание не требует побед.</summary>
+        public int VictoryTarget;
     }
 
     /// <summary>

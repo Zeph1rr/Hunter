@@ -20,7 +20,7 @@ namespace Hunter.Core.Progress
             }
 
             var index = snapshot.ActiveQuestIndex;
-            return index >= 0 && index < TribeQuestCatalog.All.Count
+            return index >= 0 && index < TribeQuestCatalog.Count
                 ? TribeQuestCatalog.All[index]
                 : null;
         }
@@ -28,7 +28,7 @@ namespace Hunter.Core.Progress
         /// <summary>Цепочка пройдена: все задания забраны.</summary>
         public static bool IsFinished(RunSnapshot snapshot)
         {
-            return snapshot != null && snapshot.ActiveQuestIndex >= TribeQuestCatalog.All.Count;
+            return snapshot != null && snapshot.ActiveQuestIndex >= TribeQuestCatalog.Count;
         }
 
         /// <summary>Прогресс текущего задания: построенные здания или победы после выдачи.</summary>
@@ -81,30 +81,47 @@ namespace Hunter.Core.Progress
             return count;
         }
 
-        /// <summary>Задание ждёт победы, поэтому победу нужно засчитать в прогресс.</summary>
-        public static bool IsVictoryGoal(int activeQuestIndex)
+        /// <summary>
+        /// Сколько побед нужно заданию с этим индексом; 0 — задание не требует побед.
+        /// </summary>
+        public static int GetVictoryTarget(int activeQuestIndex)
         {
-            if (activeQuestIndex < 0 || activeQuestIndex >= TribeQuestCatalog.All.Count)
+            if (activeQuestIndex < 0 || activeQuestIndex >= TribeQuestCatalog.Count)
             {
-                return false;
+                return 0;
             }
 
-            return TribeQuestCatalog.All[activeQuestIndex].GoalKind == TribeQuestGoalKind.WinHunt;
+            var definition = TribeQuestCatalog.All[activeQuestIndex];
+            return definition.GoalKind == TribeQuestGoalKind.WinHunt ? definition.Target : 0;
         }
 
         /// <summary>
-        /// Засчитывает победу в текущем задании. Прогресс не превышает цель
-        /// и не меняется, если задание уже выполнено или ждёт награды.
+        /// Сколько побед нужно текущему заданию; 0 — задание не требует побед.
         /// </summary>
-        public static void RecordVictory(int activeQuestIndex, ref int progress)
+        public static int GetVictoryTarget(RunSnapshot snapshot)
         {
-            if (!IsVictoryGoal(activeQuestIndex))
+            return snapshot == null ? 0 : GetVictoryTarget(snapshot.ActiveQuestIndex);
+        }
+
+        /// <summary>
+        /// Засчитывает победу в задании с целью по победам. Прогресс не превышает цель
+        /// и не меняется, если задание не ждёт побед. Цель передаётся числом, чтобы
+        /// правило оставалось Burst-совместимым и не читало каталог.
+        /// </summary>
+        public static void RecordVictory(int victoryTarget, ref int progress)
+        {
+            if (victoryTarget <= 0)
             {
                 return;
             }
 
-            var target = TribeQuestCatalog.All[activeQuestIndex].Target;
-            progress = Math.Clamp(progress + 1, 0, target);
+            var next = progress + 1;
+            if (next > victoryTarget)
+            {
+                next = victoryTarget;
+            }
+
+            progress = next < 0 ? 0 : next;
         }
     }
 }

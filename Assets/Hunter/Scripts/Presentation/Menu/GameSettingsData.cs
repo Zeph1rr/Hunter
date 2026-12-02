@@ -29,5 +29,8 @@ namespace Hunter.Presentation.Menu
 
         /// <summary>Код языка интерфейса: «ru», «en».</summary>
         public string languageCode;
+
+        /// <summary>Автоматическая атака ближайшей цели без нажатия ЛКМ.</summary>
+        public bool autoAttack;
     }
 }

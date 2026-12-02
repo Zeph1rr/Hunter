@@ -66,7 +66,9 @@ namespace Hunter.Gameplay.Systems
                     ability.ValueRW.Remaining = ability.ValueRO.Cooldown;
                 }
 
-                if (!input.ValueRO.AttackHeld || attack.ValueRO.Remaining > 0f)
+                // Автоатака бьёт сама, даже если игрок ничего не нажимает.
+                var autoAttack = input.ValueRO.AutoAttack;
+                if ((!input.ValueRO.AttackHeld && !autoAttack) || attack.ValueRO.Remaining > 0f)
                 {
                     continue;
                 }
@@ -82,7 +84,8 @@ namespace Hunter.Gameplay.Systems
                     enemies,
                     playerPosition,
                     aimDirection,
-                    attack.ValueRO.Range);
+                    attack.ValueRO.Range,
+                    autoAttack);
 
                 if (primary == Entity.Null)
                 {
@@ -126,7 +129,8 @@ namespace Hunter.Gameplay.Systems
             NativeArray<Entity> enemies,
             float2 playerPosition,
             float2 aimDirection,
-            float attackRange)
+            float attackRange,
+            bool ignoreAim)
         {
             var primary = Entity.Null;
             var primaryDistanceSq = float.MaxValue;
@@ -149,7 +153,8 @@ namespace Hunter.Gameplay.Systems
                     ? offset * math.rsqrt(distanceSq)
                     : aimDirection;
 
-                if (math.dot(direction, aimDirection) < CombatConstants.AttackAimMinDot)
+                // Автоатака не учитывает прицел: цель — просто ближайший враг в радиусе.
+                if (!ignoreAim && math.dot(direction, aimDirection) < CombatConstants.AttackAimMinDot)
                 {
                     continue;
                 }

@@ -15,7 +15,7 @@ namespace Hunter.Presentation.Menu
     }
 
     /// <summary>
-    /// Пользовательские настройки игры: громкость, параметры окна и язык интерфейса.
+    /// Пользовательские настройки игры: громкость, параметры окна, язык интерфейса и автоатака.
     /// Значения хранятся в файле Saves/settings.json через Zeph1rrGameBase, поэтому переживают
     /// перезапуск, а статическое состояние доступно из любой сцены.
     /// </summary>
@@ -34,6 +34,7 @@ namespace Hunter.Presentation.Menu
         public const float DefaultMusicVolume = 0.8f;
         public const float DefaultSfxVolume = 1f;
         public const ScreenModeOption DefaultScreenMode = ScreenModeOption.Borderless;
+        public const bool DefaultAutoAttack = false;
 
         /// <summary>
         /// Запасной список разрешений, если система не вернула ни одного:
@@ -61,6 +62,9 @@ namespace Hunter.Presentation.Menu
 
         /// <summary>Код языка интерфейса: «ru», «en» и другие из файла переводов.</summary>
         public static string Language { get; private set; } = LocalizationService.FallbackLanguageCode;
+
+        /// <summary>Автоматическая атака: игрок бьёт ближайшую цель в радиусе без нажатия ЛКМ.</summary>
+        public static bool AutoAttack { get; private set; } = DefaultAutoAttack;
 
         /// <summary>В сохранении уже лежит разрешение: при запуске его нужно применить.</summary>
         public static bool HasSavedDisplay { get; private set; }
@@ -93,6 +97,8 @@ namespace Hunter.Presentation.Menu
             Language = ResolveLanguage(data.languageCode);
             LocalizationService.SetLanguage(Language);
 
+            AutoAttack = data.autoAttack;
+
             _saveRequested = false;
             ApplyMasterVolume();
         }
@@ -115,6 +121,13 @@ namespace Hunter.Presentation.Menu
         {
             // Звуковых эффектов в MVP нет: значение только сохраняется.
             SfxVolume = ClampVolume(value);
+            _saveRequested = true;
+        }
+
+        /// <summary>Включает или выключает автоматическую атаку и сохраняет выбор.</summary>
+        public static void SetAutoAttack(bool value)
+        {
+            AutoAttack = value;
             _saveRequested = true;
         }
 
@@ -161,7 +174,8 @@ namespace Hunter.Presentation.Menu
                 screenMode = (int)ScreenMode,
                 resolutionWidth = HasSavedDisplay ? ResolutionWidth : 0,
                 resolutionHeight = HasSavedDisplay ? ResolutionHeight : 0,
-                languageCode = Language
+                languageCode = Language,
+                autoAttack = AutoAttack
             });
         }
 
@@ -245,7 +259,8 @@ namespace Hunter.Presentation.Menu
                 screenMode = (int)DefaultScreenMode,
                 resolutionWidth = 0,
                 resolutionHeight = 0,
-                languageCode = string.Empty
+                languageCode = string.Empty,
+                autoAttack = DefaultAutoAttack
             };
         }
 

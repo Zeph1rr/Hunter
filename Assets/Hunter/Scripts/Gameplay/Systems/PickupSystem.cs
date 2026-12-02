@@ -10,7 +10,8 @@ namespace Hunter.Gameplay.Systems
 {
     /// <summary>
     /// Подбирает предметы, оказавшиеся рядом с игроком: ресурсы уходят в кошелёк,
-    /// лечебные предметы восстанавливают здоровье.
+    /// лечебные предметы восстанавливают здоровье. Когда волна заканчивается,
+    /// оставшийся на арене дроп собирается автоматически.
     /// </summary>
     [BurstCompile]
     [UpdateInGroup(typeof(SimulationSystemGroup))]
@@ -19,6 +20,7 @@ namespace Hunter.Gameplay.Systems
     {
         private EntityQuery _playerQuery;
         private EntityQuery _walletQuery;
+        private EntityQuery _aliveWaveEnemyQuery;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
@@ -32,6 +34,11 @@ namespace Hunter.Gameplay.Systems
                 .WithAll<ResourceWallet>()
                 .Build();
 
+            _aliveWaveEnemyQuery = SystemAPI.QueryBuilder()
+                .WithAll<WaveEnemyTag>()
+                .WithNone<DeadTag>()
+                .Build();
+
             state.RequireForUpdate<PickupTag>();
         }
 
@@ -43,6 +50,7 @@ namespace Hunter.Gameplay.Systems
                 return;
             }
 
+            var collectAll = IsWaveFinished();
             var playerEntity = _playerQuery.GetSingletonEntity();
             var playerPosition = SystemAPI.GetComponentRO<LocalTransform>(playerEntity).ValueRO.Position.xy;
             var playerRadius = SystemAPI.GetComponentRO<CollisionRadius>(playerEntity).ValueRO.Value;
@@ -62,7 +70,7 @@ namespace Hunter.Gameplay.Systems
                          .WithAll<PickupTag>()
                          .WithEntityAccess())
             {
-                if (!IsInRange(transform.ValueRO.Position.xy, playerPosition, collectDistanceSq))
+                if (!collectAll && !IsInRange(transform.ValueRO.Position.xy, playerPosition, collectDistanceSq))
                 {
                     continue;
                 }
@@ -77,7 +85,7 @@ namespace Hunter.Gameplay.Systems
                          .WithAll<PickupTag>()
                          .WithEntityAccess())
             {
-                if (!IsInRange(transform.ValueRO.Position.xy, playerPosition, collectDistanceSq))
+                if (!collectAll && !IsInRange(transform.ValueRO.Position.xy, playerPosition, collectDistanceSq))
                 {
                     continue;
                 }
@@ -96,6 +104,24 @@ namespace Hunter.Gameplay.Systems
 
             ecb.Playback(state.EntityManager);
             ecb.Dispose();
+        }
+
+        /// <summary>
+        /// Волна закончилась: состав уже сгенерирован, живых врагов и очереди спавна нет.
+        /// В этот момент оставшийся на арене дроп засчитывается независимо от расстояния.
+        /// </summary>
+        private bool IsWaveFinished()
+        {
+            if (!SystemAPI.TryGetSingleton(out HuntState hunt) ||
+                !SystemAPI.TryGetSingleton(out HuntWaveState wave))
+            {
+                return false;
+            }
+
+            return hunt.Phase == HuntPhase.WaveActive &&
+                   wave.TotalEnemies > 0 &&
+                   wave.QueuedEnemies <= 0 &&
+                   _aliveWaveEnemyQuery.IsEmptyIgnoreFilter;
         }
 
         private static bool IsInRange(float2 itemPosition, float2 playerPosition, float collectDistanceSq)

@@ -23,7 +23,7 @@ namespace Hunter.Core.Progress
         /// <summary>Событие с таким индексом существует.</summary>
         public static bool IsActive(int eventIndex)
         {
-            return eventIndex >= 0 && eventIndex < CampfireEventCatalog.All.Count;
+            return eventIndex >= 0 && eventIndex < CampfireEventCatalog.Count;
         }
 
         /// <summary>В забеге ждёт ответа событие костра.</summary>
@@ -91,7 +91,7 @@ namespace Hunter.Core.Progress
         /// <summary>Выбирает событие по броску от 0 до 1; крайние значения безопасны.</summary>
         public static int SelectEvent(float roll01)
         {
-            var count = CampfireEventCatalog.All.Count;
+            var count = CampfireEventCatalog.Count;
             var index = (int)(roll01 * count);
 
             if (index < 0)

@@ -57,6 +57,7 @@ namespace Hunter.Gameplay.Bootstrap
                 Supplies = snapshot.Supplies,
                 Relics = snapshot.Relics,
                 LastBuildHuntNumber = snapshot.LastBuildHuntNumber,
+                ShameActive = snapshot.ShameActive,
                 SaveRequested = false
             });
 
@@ -73,7 +74,8 @@ namespace Hunter.Gameplay.Bootstrap
             entityManager.SetComponentData(entity, new RunQuest
             {
                 ActiveQuestIndex = snapshot.ActiveQuestIndex,
-                Progress = snapshot.QuestProgress
+                Progress = snapshot.QuestProgress,
+                VictoryTarget = TribeQuestRules.GetVictoryTarget(snapshot)
             });
 
             entityManager.SetComponentData(entity, new RunCampfire
@@ -124,6 +126,7 @@ namespace Hunter.Gameplay.Bootstrap
                 Supplies = run.Supplies,
                 Relics = run.Relics,
                 LastBuildHuntNumber = run.LastBuildHuntNumber,
+                ShameActive = run.ShameActive,
                 CompletedHunts = statistics.CompletedHunts,
                 Victories = statistics.Victories,
                 Defeats = statistics.Defeats,

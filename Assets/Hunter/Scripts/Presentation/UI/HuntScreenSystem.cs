@@ -34,9 +34,16 @@ namespace Hunter.Presentation.UI
         private const string VictoryTitleKey = "hunt.result.victory";
         private const string DefeatTitleKey = "hunt.result.defeat";
         private const string ExitTitleKey = "hunt.result.exited";
+        private const string ExpelledTitleKey = "hunt.result.expelled";
+        private const string ExpelledHintKey = "hunt.result.expelled_hint";
+        private const string ShameAppliedKey = "hunt.result.shame_applied";
+        private const string ShameNextKey = "hunt.result.shame_next";
         private const string ResultResourcesKey = "hunt.result.resources";
         private const string ResultWavesKey = "hunt.result.waves";
+        private const string ResultTribeKey = "hunt.result.tribe";
+        private const string ResultMenuKey = "hunt.result.menu";
         private const string TribeButtonMessage = "[HuntUI] кнопка: в племя";
+        private const string MenuButtonMessage = "[HuntUI] кнопка: в главное меню";
         private const string MissingRegistryMessage =
             "HuntScreenSystem: не назначен HuntScreenPrefabRegistry, экраны охоты не будут показаны.";
         private const string MissingScreenPrefabFormat =
@@ -63,6 +70,9 @@ namespace Hunter.Presentation.UI
         private const string StatusKey = "hunt.status";
 
         private const string DecisionHintKey = "hunt.decision.hint";
+        private const string DecisionTitleKey = "hunt.decision.title";
+        private const string EscapeTitleKey = "hunt.escape.title";
+        private const string EscapeHintKey = "hunt.escape.hint";
         private const string DecisionStayMessage = "[HuntUI] решение: остаться";
         private const string DecisionExitMessage = "[HuntUI] решение: выйти";
 
@@ -102,6 +112,11 @@ namespace Hunter.Presentation.UI
         private string _populatedLanguage = string.Empty;
         private HuntPhase _resultTitlePhase = (HuntPhase)(-1);
         private string _resultTitleLanguage = string.Empty;
+        private LocalizedText _resultButtonLabel;
+        private string _resultButtonKey = string.Empty;
+        private LocalizedText _decisionTitle;
+        private HuntPhase _decisionTitlePhase = (HuntPhase)(-1);
+        private string _decisionTitleLanguage = string.Empty;
         private bool _diagnosticsLogged;
         private bool _uiUnavailable;
 
@@ -160,9 +175,10 @@ namespace Hunter.Presentation.UI
             }
 
             var showStart = hunt.Phase == HuntPhase.Preparing;
-            var showResult = hunt.Phase is HuntPhase.Victory or HuntPhase.Defeat or HuntPhase.Exited;
+            var showResult = hunt.Phase is HuntPhase.Victory or HuntPhase.Defeat
+                or HuntPhase.Exited or HuntPhase.Expelled;
             var showUpgrade = hunt.Phase == HuntPhase.UpgradeSelection;
-            var showDecision = hunt.Phase == HuntPhase.BetweenWaves;
+            var showDecision = hunt.Phase is HuntPhase.BetweenWaves or HuntPhase.EscapeConfirm;
 
             SetPanelsVisible(showStart, showResult, showUpgrade, showDecision);
 
@@ -494,7 +510,9 @@ namespace Hunter.Presentation.UI
             _populatedLanguage = LocalizationService.Language;
         }
 
-        /// <summary>Показывает, какая волна пройдена.</summary>
+        /// <summary>
+        /// Показывает пройденную волну или предупреждение о побеге из боя.
+        /// </summary>
         private void UpdateDecisionPanel(HuntState hunt)
         {
             if (_decisionView == null || _decisionView.Hint == null)
@@ -502,11 +520,65 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var value = LocalizationService.Format(DecisionHintKey, hunt.WaveNumber, hunt.TotalWaves);
+            var isEscape = hunt.Phase == HuntPhase.EscapeConfirm;
+            var value = isEscape
+                ? LocalizationService.Get(EscapeHintKey)
+                : LocalizationService.Format(DecisionHintKey, hunt.WaveNumber, hunt.TotalWaves);
+
             if (_decisionView.Hint.text != value)
             {
                 _decisionView.Hint.text = value;
             }
+
+            UpdateDecisionTitle(isEscape);
+        }
+
+        /// <summary>
+        /// Заголовок экрана решения зависит от фазы: подтверждение побега или решение между волнами.
+        /// </summary>
+        private void UpdateDecisionTitle(bool isEscape)
+        {
+            var phase = isEscape ? HuntPhase.EscapeConfirm : HuntPhase.BetweenWaves;
+            if (_decisionTitlePhase == phase &&
+                string.Equals(_decisionTitleLanguage, LocalizationService.Language))
+            {
+                return;
+            }
+
+            if (_decisionTitle == null)
+            {
+                // Подпись могла остаться с ключом подтверждения побега: ищем оба ключа.
+                _decisionTitle = FindLocalizedText(_decisionPanel, DecisionTitleKey) ??
+                                 FindLocalizedText(_decisionPanel, EscapeTitleKey);
+                if (_decisionTitle == null)
+                {
+                    return;
+                }
+            }
+
+            _decisionTitlePhase = phase;
+            _decisionTitleLanguage = LocalizationService.Language;
+            _decisionTitle.SetKey(isEscape ? EscapeTitleKey : DecisionTitleKey);
+        }
+
+        /// <summary>Ищет подпись с указанным ключом перевода среди детей объекта.</summary>
+        private static LocalizedText FindLocalizedText(GameObject root, string key)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            var labels = root.GetComponentsInChildren<LocalizedText>(true);
+            for (var index = 0; index < labels.Length; index++)
+            {
+                if (labels[index] != null && labels[index].Key == key)
+                {
+                    return labels[index];
+                }
+            }
+
+            return null;
         }
 
         /// <summary>
@@ -633,7 +705,12 @@ namespace Hunter.Presentation.UI
             var huntEntity = _huntQuery.GetSingletonEntity();
             var state = EntityManager.GetComponentData<HuntState>(huntEntity);
 
-            if (state.Phase != HuntPhase.BetweenWaves || state.ContinueRequested)
+            if (state.Phase != HuntPhase.BetweenWaves && state.Phase != HuntPhase.EscapeConfirm)
+            {
+                return;
+            }
+
+            if (state.ContinueRequested)
             {
                 return;
             }
@@ -654,7 +731,12 @@ namespace Hunter.Presentation.UI
             var huntEntity = _huntQuery.GetSingletonEntity();
             var state = EntityManager.GetComponentData<HuntState>(huntEntity);
 
-            if (state.Phase != HuntPhase.BetweenWaves || state.ExitRequested)
+            if (state.Phase != HuntPhase.BetweenWaves && state.Phase != HuntPhase.EscapeConfirm)
+            {
+                return;
+            }
+
+            if (state.ExitRequested)
             {
                 return;
             }
@@ -713,7 +795,7 @@ namespace Hunter.Presentation.UI
             }
 
             var visible = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.BetweenWaves
-                or HuntPhase.WaveActive or HuntPhase.WaveCleared;
+                or HuntPhase.EscapeConfirm or HuntPhase.WaveActive or HuntPhase.WaveCleared;
             if (_statusText.enabled != visible)
             {
                 _statusText.enabled = visible;
@@ -879,44 +961,130 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            if (_resultView.Title != null)
-            {
-                // Заголовок зависит от фазы и языка; верхний регистр не пересчитываем каждый кадр.
-                if (_resultTitlePhase != hunt.Phase ||
-                    !string.Equals(_resultTitleLanguage, LocalizationService.Language))
-                {
-                    _resultTitlePhase = hunt.Phase;
-                    _resultTitleLanguage = LocalizationService.Language;
+            var expelled = hunt.Phase == HuntPhase.Expelled;
+            UpdateResultTitle(hunt, expelled);
+            UpdateResultSubtitle(hunt, expelled);
+            UpdateResultResources(hunt, expelled);
+            UpdateResultButtonLabel(expelled);
+        }
 
-                    // Заголовок итога набран прописными в обоих языках.
-                    var titleKey = hunt.Phase switch
-                    {
-                        HuntPhase.Victory => VictoryTitleKey,
-                        HuntPhase.Defeat => DefeatTitleKey,
-                        _ => ExitTitleKey
-                    };
-                    _resultView.Title.text = LocalizationService.Get(titleKey).ToUpperInvariant();
-                }
+        /// <summary>Заголовок итога зависит от фазы и языка; верхний регистр не пересчитываем каждый кадр.</summary>
+        private void UpdateResultTitle(HuntState hunt, bool expelled)
+        {
+            if (_resultView.Title == null)
+            {
+                return;
             }
 
-            if (_resultView.Subtitle != null)
+            if (_resultTitlePhase == hunt.Phase &&
+                string.Equals(_resultTitleLanguage, LocalizationService.Language))
             {
-                // При поражении текущая волна не пройдена, в остальных фазах WaveNumber уже засчитан.
-                var completedWaves = hunt.Phase == HuntPhase.Defeat ? hunt.WaveNumber - 1 : hunt.WaveNumber;
-                completedWaves = Mathf.Clamp(completedWaves, 0, hunt.TotalWaves);
-                _resultView.Subtitle.text = LocalizationService.Format(ResultWavesKey, completedWaves, hunt.TotalWaves);
+                return;
             }
 
+            _resultTitlePhase = hunt.Phase;
+            _resultTitleLanguage = LocalizationService.Language;
+
+            // Заголовок итога набран прописными в обоих языках.
+            var titleKey = hunt.Phase switch
+            {
+                HuntPhase.Victory => VictoryTitleKey,
+                HuntPhase.Defeat => DefeatTitleKey,
+                HuntPhase.Expelled => ExpelledTitleKey,
+                _ => ExitTitleKey
+            };
+            _resultView.Title.text = LocalizationService.Get(titleKey).ToUpperInvariant();
+        }
+
+        /// <summary>
+        /// Волны, добыча и последствия: изгнание, новый или уже сработавший «Позор племени».
+        /// </summary>
+        private void UpdateResultSubtitle(HuntState hunt, bool expelled)
+        {
+            if (_resultView.Subtitle == null)
+            {
+                return;
+            }
+
+            // При поражении и побеге из боя текущая волна не пройдена.
+            var fled = hunt.FledDuringWave || expelled;
+            var completedWaves = hunt.Phase == HuntPhase.Defeat || fled
+                ? hunt.WaveNumber - 1
+                : hunt.WaveNumber;
+            completedWaves = Mathf.Clamp(completedWaves, 0, hunt.TotalWaves);
+
+            var waves = LocalizationService.Format(ResultWavesKey, completedWaves, hunt.TotalWaves);
+            string value;
+            if (expelled)
+            {
+                value = LocalizationService.Get(ExpelledHintKey) + "\n" + waves;
+            }
+            else if (hunt.FledDuringWave)
+            {
+                value = waves + "\n" + LocalizationService.Get(ShameNextKey);
+            }
+            else if (hunt.ShameApplied)
+            {
+                value = waves + "\n" + LocalizationService.Get(ShameAppliedKey);
+            }
+            else
+            {
+                value = waves;
+            }
+
+            if (_resultView.Subtitle.text != value)
+            {
+                _resultView.Subtitle.text = value;
+            }
+        }
+
+        /// <summary>После изгнания ресурсы не начисляются, поэтому строка добычи пустая.</summary>
+        private void UpdateResultResources(HuntState hunt, bool expelled)
+        {
             if (_resultView.Resources == null)
             {
                 return;
             }
 
-            var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet : default;
-            _resultView.Resources.text = LocalizationService.Format(
-                ResultResourcesKey,
-                resources.Value,
-                resources.RelicValue);
+            var value = string.Empty;
+            if (!expelled)
+            {
+                var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet : default;
+                value = LocalizationService.Format(ResultResourcesKey, resources.Value, resources.RelicValue);
+            }
+
+            if (_resultView.Resources.text != value)
+            {
+                _resultView.Resources.text = value;
+            }
+        }
+
+        /// <summary>После изгнания кнопка ведёт в главное меню, в остальных случаях — в Племя.</summary>
+        private void UpdateResultButtonLabel(bool expelled)
+        {
+            var key = expelled ? ResultMenuKey : ResultTribeKey;
+            if (_resultButtonKey == key && _resultButtonLabel != null)
+            {
+                return;
+            }
+
+            if (_resultButtonLabel == null && _resultView.TribeButton != null)
+            {
+                _resultButtonLabel = FindLocalizedText(_resultView.TribeButton.gameObject, ResultTribeKey) ??
+                                     _resultView.TribeButton.GetComponentInChildren<LocalizedText>(true);
+                if (_resultButtonLabel == null)
+                {
+                    return;
+                }
+            }
+
+            if (_resultButtonLabel == null)
+            {
+                return;
+            }
+
+            _resultButtonKey = key;
+            _resultButtonLabel.SetKey(key);
         }
 
         /// <summary>Обработчик кнопки стартового экрана.</summary>
@@ -944,6 +1112,20 @@ namespace Hunter.Presentation.UI
 
             var huntEntity = _huntQuery.GetSingletonEntity();
             var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            // Изгнанного охотника племя не принимает: возвращаемся в главное меню.
+            if (state.Phase == HuntPhase.Expelled)
+            {
+                if (state.MenuRequested)
+                {
+                    return;
+                }
+
+                state.MenuRequested = true;
+                EntityManager.SetComponentData(huntEntity, state);
+                Debug.Log(MenuButtonMessage);
+                return;
+            }
 
             if (state.TribeRequested)
             {

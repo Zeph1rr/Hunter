@@ -29,6 +29,7 @@ namespace Hunter.Presentation.Tribe
         private const string EmptyName = "—";
         private const string NextHuntKey = "tribe.card.next_hunt";
         private const string ReadyResourcesKey = "tribe.card.ready_resources";
+        private const string ShameKey = "tribe.card.shame";
         private const string ResourcesKey = "tribe.card.resources";
         private const string HunterTentStatusKey = "tribe.card.hunter_tent_status";
         private const string CampfireIdleKey = "tribe.card.campfire_idle";
@@ -635,11 +636,16 @@ namespace Hunter.Presentation.Tribe
             }
         }
 
-        /// <summary>Номер следующей охоты и напоминание о неистраченных ресурсах.</summary>
+        /// <summary>Номер следующей охоты, напоминание о неистраченных ресурсах и «Позор племени».</summary>
         private string CreateVillageGateStatus()
         {
             var huntNumber = _snapshot != null ? _snapshot.HuntNumber : RunRules.FirstHuntNumber;
             var text = LocalizationService.Format(NextHuntKey, huntNumber);
+
+            if (_snapshot != null && _snapshot.ShameActive)
+            {
+                text = Combine(text, LocalizationService.Get(ShameKey));
+            }
 
             if (_snapshot == null || (_snapshot.Supplies == 0 && _snapshot.Relics == 0))
             {
@@ -906,6 +912,7 @@ namespace Hunter.Presentation.Tribe
             var quest = entityManager.GetComponentData<RunQuest>(runEntity);
             quest.ActiveQuestIndex += 1;
             quest.Progress = 0;
+            quest.VictoryTarget = TribeQuestRules.GetVictoryTarget(quest.ActiveQuestIndex);
             entityManager.SetComponentData(runEntity, quest);
 
             PersistAndRefresh();

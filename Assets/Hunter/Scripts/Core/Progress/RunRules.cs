@@ -20,6 +20,9 @@ namespace Hunter.Core.Progress
         /// <summary>Сколько процентов добытых ресурсов остаётся после поражения.</summary>
         public const int DefeatResourcePercent = 75;
 
+        /// <summary>Сколько процентов ресурсов приносит охота под дебаффом «Позор племени».</summary>
+        public const int ShameResourcePercent = 50;
+
         /// <summary>Множитель процентов: 100% — полная награда.</summary>
         public const int PercentScale = 100;
 

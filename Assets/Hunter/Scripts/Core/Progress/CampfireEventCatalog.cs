@@ -97,8 +97,14 @@ namespace Hunter.Core.Progress
         private const int FeastSupplies = 10;
         private const int BrewSupplies = 5;
 
+        /// <summary>
+        /// Число событий. Дублирует длину <see cref="All"/>, потому что Burst-системы
+        /// не могут читать статический массив с managed-классами; совпадение проверяет тест.
+        /// </summary>
+        public const int Count = 6;
+
         /// <summary>Все события в порядке индексов сохранения.</summary>
-        public static readonly IReadOnlyList<CampfireEventDefinition> All = new[]
+        public static readonly CampfireEventDefinition[] All = new[]
         {
             new CampfireEventDefinition(
                 "tribe.campfire.lost_caravan.title",

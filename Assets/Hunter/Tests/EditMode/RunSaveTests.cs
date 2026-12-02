@@ -27,6 +27,7 @@ namespace Hunter.Tests.EditMode
         private const int LegacyVersion = 1;
         private const int SecondLegacyVersion = 2;
         private const int ThirdLegacyVersion = 3;
+        private const int FourthLegacyVersion = 4;
         private const int CampfireEventIndex = 1;
 
         // Смещение сразу после полей SlotIndex, SavedAtUtcTicks, HuntNumber, Supplies и Relics.
@@ -34,6 +35,9 @@ namespace Hunter.Tests.EditMode
 
         // Хвост четвёртой версии: бафф, срок баффа и событие костра.
         private const int CampfireFieldsLength = sizeof(int) * 3;
+
+        // Пятая версия добавила один байт «Позора племени».
+        private const int ShameFieldLength = sizeof(bool);
         private const int QuestFieldsLength = sizeof(int) * 4;
         private const uint FnvOffsetBasis = 2166136261u;
         private const uint FnvPrime = 16777619u;
@@ -96,6 +100,7 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventIndex));
             Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.Feast));
             Assert.That(restored.CampfireBuffHuntsLeft, Is.EqualTo(1));
+            Assert.That(restored.ShameActive, Is.True);
             Assert.That(restored.LastBuildHuntNumber, Is.EqualTo(2));
             Assert.That(restored.CompletedHunts, Is.EqualTo(3));
             Assert.That(restored.Victories, Is.EqualTo(2));
@@ -125,6 +130,7 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventRules.NoEventIndex));
             Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.None));
             Assert.That(restored.CampfireBuffHuntsLeft, Is.Zero);
+            Assert.That(restored.ShameActive, Is.False);
             Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
         }
 
@@ -153,6 +159,20 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventRules.NoEventIndex));
             Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.None));
             Assert.That(restored.CampfireBuffHuntsLeft, Is.Zero);
+            Assert.That(restored.ShameActive, Is.False);
+        }
+
+        [Test]
+        public void RunSaveFormat_ReadsVersionFourWithoutShameField()
+        {
+            var legacy = BuildLegacySave(RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot)), FourthLegacyVersion);
+
+            Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
+            Assert.That(restored.CampfireEventIndex, Is.EqualTo(CampfireEventIndex));
+            Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.Feast));
+            Assert.That(restored.CampfireBuffHuntsLeft, Is.EqualTo(1));
+            Assert.That(restored.EnemiesKilled, Is.EqualTo(57));
+            Assert.That(restored.ShameActive, Is.False);
         }
 
         [Test]
@@ -265,6 +285,7 @@ namespace Hunter.Tests.EditMode
             snapshot.CampfireEventIndex = CampfireEventIndex;
             snapshot.CampfireBuffId = CampfireBuffId.Feast;
             snapshot.CampfireBuffHuntsLeft = 1;
+            snapshot.ShameActive = true;
             snapshot.LastBuildHuntNumber = 2;
             snapshot.CompletedHunts = 3;
             snapshot.Victories = 2;
@@ -282,20 +303,31 @@ namespace Hunter.Tests.EditMode
         }
 
         /// <summary>
-        /// Собирает сейв старой версии из текущего: убирает поля костра, возвращает
-        /// устаревший счётчик охот и отрезает поля, которых в старой версии не было.
+        /// Собирает сейв старой версии из текущего: убирает хвост пятой версии, поля костра,
+        /// возвращает устаревший счётчик охот и отрезает поля, которых в старой версии не было.
         /// </summary>
         private static byte[] BuildLegacySave(byte[] current, int version)
         {
-            var payloadLength = current.Length - HeaderLength - CampfireFieldsLength;
-            var withoutCampfire = new byte[payloadLength];
-            Array.Copy(current, HeaderLength, withoutCampfire, 0, payloadLength);
+            var withCampfireLength = current.Length - HeaderLength - ShameFieldLength;
+            var withCampfire = new byte[withCampfireLength];
+            Array.Copy(current, HeaderLength, withCampfire, 0, withCampfireLength);
+
+            // Версия 4 знает поля костра, но не знает «Позор племени».
+            if (version == FourthLegacyVersion)
+            {
+                return BuildFile(version, withCampfire);
+            }
+
+            // Версии 1–3 не знают и полей костра: тело заканчивается заданием вождя.
+            var payloadLength = withCampfireLength - CampfireFieldsLength;
+            var body = new byte[payloadLength];
+            Array.Copy(withCampfire, 0, body, 0, payloadLength);
 
             // Поля версий 1–3 начинаются после Реликвий устаревшим счётчиком охот.
             var withLegacyField = new byte[payloadLength + sizeof(int)];
-            Array.Copy(withoutCampfire, 0, withLegacyField, 0, RelicsEndOffset);
+            Array.Copy(body, 0, withLegacyField, 0, RelicsEndOffset);
             Array.Copy(
-                withoutCampfire,
+                body,
                 RelicsEndOffset,
                 withLegacyField,
                 RelicsEndOffset + sizeof(int),
@@ -312,12 +344,17 @@ namespace Hunter.Tests.EditMode
 
             var payload = new byte[trimmedLength];
             Array.Copy(withLegacyField, payload, trimmedLength);
+            return BuildFile(version, payload);
+        }
 
-            var legacy = new byte[HeaderLength + trimmedLength];
+        /// <summary>Дописывает к полезным данным заголовок с версией и контрольной суммой.</summary>
+        private static byte[] BuildFile(int version, byte[] payload)
+        {
+            var legacy = new byte[HeaderLength + payload.Length];
             Array.Copy(Magic, 0, legacy, 0, MagicLength);
             BitConverter.GetBytes(version).CopyTo(legacy, MagicLength);
             BitConverter.GetBytes(ComputeChecksum(payload)).CopyTo(legacy, MagicLength + VersionLength);
-            Array.Copy(payload, 0, legacy, HeaderLength, trimmedLength);
+            Array.Copy(payload, 0, legacy, HeaderLength, payload.Length);
             return legacy;
         }
 

@@ -7,7 +7,8 @@ using UnityEngine.SceneManagement;
 namespace Hunter.Presentation.Menu
 {
     /// <summary>
-    /// Загружает сцену Племени, когда UI охоты ставит HuntState.TribeRequested.
+    /// Загружает сцену Племени или главного меню, когда UI охоты ставит
+    /// HuntState.TribeRequested или HuntState.MenuRequested.
     /// Смена сцены живёт в MonoBehaviour: ECS-система не должна загружать сцены.
     /// Компонент находится на объекте Gameplay в сцене охоты.
     /// </summary>
@@ -16,11 +17,11 @@ namespace Hunter.Presentation.Menu
     {
         private EntityQuery _huntQuery;
         private bool _queryCreated;
-        private bool _tribeLoadRequested;
+        private bool _loadRequested;
 
         private void Update()
         {
-            if (_tribeLoadRequested)
+            if (_loadRequested)
             {
                 return;
             }
@@ -42,13 +43,16 @@ namespace Hunter.Presentation.Menu
                 return;
             }
 
-            if (!_huntQuery.GetSingleton<HuntState>().TribeRequested)
+            if (!_huntQuery.GetSingleton<HuntState>().TribeRequested &&
+                !_huntQuery.GetSingleton<HuntState>().MenuRequested)
             {
                 return;
             }
 
-            _tribeLoadRequested = true;
-            SceneManager.LoadScene(SceneNames.Tribe);
+            _loadRequested = true;
+            SceneManager.LoadScene(_huntQuery.GetSingleton<HuntState>().MenuRequested
+                ? SceneNames.MainMenu
+                : SceneNames.Tribe);
         }
 
         private void OnDestroy()

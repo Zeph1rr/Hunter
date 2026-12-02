@@ -19,7 +19,8 @@ namespace Hunter.Tests.EditMode
         [Test]
         public void Catalog_ContainsSixEventsIncludingBuffEvents()
         {
-            Assert.That(CampfireEventCatalog.All.Count, Is.EqualTo(6));
+            Assert.That(CampfireEventCatalog.Count, Is.EqualTo(CampfireEventCatalog.All.Length));
+            Assert.That(CampfireEventCatalog.All.Length, Is.EqualTo(6));
             Assert.That(FindBuffEvent(CampfireBuffId.Feast), Is.Not.Null);
             Assert.That(FindBuffEvent(CampfireBuffId.HerbalBrew), Is.Not.Null);
         }
@@ -45,7 +46,7 @@ namespace Hunter.Tests.EditMode
             Assert.That(CampfireEventRules.SelectEvent(-1f), Is.Zero);
             Assert.That(
                 CampfireEventRules.SelectEvent(1f),
-                Is.EqualTo(CampfireEventCatalog.All.Count - 1));
+                Is.EqualTo(CampfireEventCatalog.All.Length - 1));
         }
 
         [Test]

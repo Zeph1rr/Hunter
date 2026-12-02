@@ -1,7 +1,7 @@
 # Журнал этапов
 
-Версия: v1.2  
-Обновлено: 27.11.2026
+Версия: v1.3  
+Обновлено: 01.12.2026
 
 Здесь фиксируется, что именно было реализовано на каждом этапе, какие файлы затронуты и чем подтверждена работоспособность. Планы следующих этапов — в `docs/Ru/plans/mvp.md`.
 
@@ -994,6 +994,89 @@ Build Finished, Result: Success.
 - Активен только один бафф: новый заменяет предыдущий, длительность — одна охота.
 - Постоянные улучшения из событий используют те же уровни и цену, что и Шатёр жрицы, поэтому следующий уровень у жрицы дорожает.
 - События не влияют на уже начатую охоту: бафф применяется только при создании игрока в следующей охоте.
+
+---
+
+## M7.6. QoL: автоматическая атака и слоты способностей
+
+**Статус:** завершён (ветка `feature/qoa`).
+
+### Что сделано
+
+- `GameSettingsData.autoAttack` и `GameSettings.AutoAttack` — новая настройка, по умолчанию выключена. `SetAutoAttack` помечает файл изменённым, `Flush` пишет поле в `Saves/settings.json`; старые файлы без поля читаются как `false`.
+- В окне `SettingsPanel` добавлена галочка `AutoAttackToggle` с подписью `settings.auto_attack` («Автоматическая атака» / «Auto attack»). `SettingsPanelController` подписывается на её `onValueChanged`, показывает сохранённое значение через `SetIsOnWithoutNotify` и пишет новое в `GameSettings`.
+- `InputBridge` каждый кадр кладёт `GameSettings.AutoAttack` в `PlayerInput.AutoAttack`. Геймплей не обращается к статике настроек напрямую.
+- `PlayerAttackSystem`: при включённой автоатаке обычная атака запускается без `AttackHeld`; цель выбирается как ближайший враг в радиусе `AttackStats.Range + CollisionRadius` без проверки направления прицела. Кулдаун и Splash-урон остаются прежними.
+- Управление способностями перенесено с ПКМ/Space на клавиши `1`, `2`, `3`: действия `AbilityCharacter`, `AbilityShaman`, `AbilityPet` в `HunterInputActions.inputactions`. `PlayerInput` получил поля `ShamanAbilityPressed` и `PetAbilityPressed`; клавиша `1` по-прежнему запускает «раскрутку».
+- Слоты `2` и `3` пока не имеют эффекта: Шатёр шамана и питомец остаются заглушками, поля ввода зарезервированы под будущие системы.
+- `RunQuest.VictoryTarget` — числовая цель задания по победам (`0` — задание не про победы), её заполняет `RunStateFactory` из каталога и обновляет `TribeController` при выдаче награды. `HuntStateSystem` (Burst) больше не читает каталоги `TribeQuestCatalog.All` и `CampfireEventCatalog.All`: у каталогов появились константы `Count`, совпадение с длиной `All` проверяют EditMode-тесты. Это чинит development-сборку, которая падала с `Burst error BC1102`/`BC1361` ещё до этой задачи.
+- `translations.json`: ключ `settings.auto_attack`.
+
+### Проверка
+
+- Компиляция: `unity recompile` — ошибок и предупреждений нет.
+- EditMode: 106/106. Новый `InputActionsTests` (2 проверки): слоты привязаны к клавишам 1, 2 и 3; у слотов нет старых привязок ПКМ и Space. `TribeQuestTests` проверяет согласованность `TribeQuestCatalog.Count` с `All` и `GetVictoryTarget`.
+- PlayMode: 27/27 (было 25). Новые `PlayerAutoAttack_KillsEnemyWithoutInput` (враг умирает без `AttackHeld` и прицела) и `PlayerIdle_DoesNotAttackEnemy` (без автоатаки и ввода враг остаётся жив).
+- Development-сборка: `Build Finished, Result: Success`, 3 сцены, 250 260 781 байт, 0 ошибок. `Builds/WindowsDev/Hunter.exe` запускается, `Player.log` без исключений (проверено на главном меню).
+- Префаб `MainMenu` проверен чтением: `AutoAttackToggle` лежит под `SettingsPanel/Window`, подпись привязана к `settings.auto_attack`, ссылка `_autoAttackToggle` назначена, `CloseButton` сдвинут ниже. Ручной клик по галочке в Play Mode не выполнялся.
+
+### Ограничения
+
+- Автоатака не учитывает прицел и не выбирает цель по направлению: это ближайший враг в радиусе. Обычная атака по ЛКМ по-прежнему требует, чтобы цель попадала в конус прицела.
+- Настройка меняется только из главного меню; во время охоты окно настроек недоступно, поэтому выбранное значение действует в следующей охоте.
+- Слоты `2` и `3` только читают нажатия: заклинание шамана и питомец ещё не реализованы.
+
+---
+
+## M7.7. QoL: автосбор дропа в конце волны
+
+**Статус:** завершён (ветка `feature/qoa`).
+
+### Что сделано
+
+- `PickupSystem` сам определяет конец волны: фаза `WaveActive`, состав волны уже сгенерирован (`HuntWaveState.TotalEnemies > 0`), живых врагов с `WaveEnemyTag` и очереди спавна нет. В этот момент весь оставшийся дроп собирается без проверки расстояния: Припасы и Реликвии уходят в `ResourceWallet`, лечение — в `Health.Current` с ограничением по `Health.Max`.
+- Обычный подбор в радиусе `CollisionRadius игрока + PickupDefaults.CollectRadius` не изменился, поэтому предметы рядом с игроком по-прежнему подбираются сразу.
+- Уход из охоты посреди волны автосбор не запускает: предметы остаются на арене и исчезают вместе с охотой.
+- Дизайн-документ `docs/Ru/Design/Enemy.md` (5.5) обновлён: оставшийся дроп засчитывается в конце волны, а не пропадает.
+
+### Проверка
+
+- Компиляция: `unity recompile` — ошибок и предупреждений нет.
+- PlayMode: 29/29 (было 27). Новые `WaveEnd_CollectsRemainingPickups` (ресурс и лечение далеко от игрока засчитываются при зачистке волны) и `ActiveWave_KeepsDistantPickupsOnArena` (пока враг жив, далёкий дроп не собирается).
+
+### Ограничения
+
+- Дроп не летит к игроку: в конце волны он засчитывается мгновенно, без анимации.
+- Автосбор привязан к зачистке волны, а не к экрану результата: при выходе из охоты посреди волны дроп не засчитывается.
+
+---
+
+## M7.8. Позор племени: побег из боя, дебафф и изгнание
+
+**Статус:** завершён (ветка `feature/qoa`).
+
+### Что сделано
+
+- Esc во время активной волны больше не игнорируется: `PlayerInput.ExitPressed` ставит `HuntState.ExitRequested`, а `HuntStateSystem` переводит охоту в новую фазу `HuntPhase.EscapeConfirm`. Бой на паузе — `HuntCombatTag` снимается, как на экране выбора улучшения.
+- Подтверждение использует уже готовый экран решения: `HuntScreenSystem` показывает `HuntDecisionScreen` с заголовком `hunt.escape.title` («Покинуть бой?»), подсказкой `hunt.escape.hint` и кнопками «Остаться» / «Выйти из охоты». «Остаться» (`ContinueRequested`) возвращает `WaveActive`, «Выйти из охоты» (`ExitRequested`) завершает охоту побегом.
+- «Позор племени»: `RunProgress.ShameActive` и `RunSnapshot.ShameActive`. Побег во время волны оставляет полную добычу, но ставит дебафф; следующая охота получает `RunRules.ShameResourcePercent` = 50% ресурсов (умножается на 75% при поражении), после расчёта дебафф снимается. Итоговый экран показывает `hunt.result.shame_next` или `hunt.result.shame_applied` по флагам `HuntState.FledDuringWave` и `HuntState.ShameApplied`.
+- Изгнание: повторный побег, когда дебафф уже действует, переводит охоту в `HuntPhase.Expelled`. `SettleHunt` в этом случае ничего не переносит и ставит только `RunProgress.ExpulsionRequested`; `RunSaveSystem` удаляет файл слота через `RunSaveStorage.DeleteSlot`. Итоговый экран — заголовок `hunt.result.expelled`, подсказка `hunt.result.expelled_hint`, пустая строка ресурсов и кнопка `hunt.result.menu` («В главное меню»), которая ставит `HuntState.MenuRequested`; `HuntSceneFlow` загружает `MainMenu` вместо `Tribe`.
+- Ворота поселения в карточке Племени предупреждают о действующем дебаффе ключом `tribe.card.shame`.
+- Формат сейва: `CurrentVersion = 5`. `ShameActive` пишется одним байтом в конец полезных данных; версии 1–4 читаются без дебаффа.
+- `translations.json`: `hunt.escape.title`, `hunt.escape.hint`, `hunt.result.expelled`, `hunt.result.expelled_hint`, `hunt.result.shame_applied`, `hunt.result.shame_next`, `hunt.result.menu`, `tribe.card.shame`.
+- Дизайн-документ `docs/Ru/Design/Combat.md` (7.2) дополнен подтверждением побега и последствиями изгнания.
+
+### Проверка
+
+- Компиляция: `unity recompile` — ошибок и предупреждений нет.
+- EditMode: 107/107 (было 106). В `RunSaveTests` добавлены round-trip `ShameActive` и чтение версии 4 без поля дебаффа.
+- PlayMode: 34/34 (было 29). Новые `EscapeDuringWave_OpensEscapeConfirmAndPausesCombat` (Esc открывает подтверждение и снимает `HuntCombatTag`), `EscapeConfirmStay_ResumesWave` («Остаться» возвращает волну), `EscapeConfirmExit_ExitsWithShame` (побег сохраняет добычу и ставит дебафф), `ShameActive_HalvesNextHuntLoot` (под дебаффом доезжает половина Припасов и Реликвий) и `ShameEscape_ExpelsHunter` (повторный побег переводит в `Expelled` и просит удалить слот).
+
+### Ограничения
+
+- Подтверждение побега не показывает кнопку «В главное меню» и не предлагает сохраниться: побег всегда пишет сейв через `RunSaveSystem` и возвращает в Племя (или в главное меню при изгнании).
+- Дебафф действует до конца следующей охоты независимо от её результата: победа, поражение и побег снимают его одинаково.
+- Изгнание удаляет файл слота сразу: вернуться к забегу нельзя, в списке загрузки слот пуст.
 
 ---
 

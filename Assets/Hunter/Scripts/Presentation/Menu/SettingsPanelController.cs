@@ -8,7 +8,7 @@ using UnityEngine.UI;
 namespace Hunter.Presentation.Menu
 {
     /// <summary>
-    /// Окно настроек главного меню: разрешение, режим окна, язык и громкости.
+    /// Окно настроек главного меню: разрешение, режим окна, язык, громкости и автоатака.
     /// Вёрстка живёт в префабе MainMenu, контроллер только заполняет списки,
     /// применяет значения через GameSettings и закрывает окно.
     /// Окно выключено в префабе, поэтому Awake срабатывает при первом Show.
@@ -43,6 +43,7 @@ namespace Hunter.Presentation.Menu
         [SerializeField] private Text _masterVolumeValue;
         [SerializeField] private Text _musicVolumeValue;
         [SerializeField] private Text _sfxVolumeValue;
+        [SerializeField] private Toggle _autoAttackToggle;
         [SerializeField] private Button _closeButton;
 
         private readonly List<Vector2Int> _resolutions = new List<Vector2Int>();
@@ -70,6 +71,7 @@ namespace Hunter.Presentation.Menu
             _masterVolumeSlider.onValueChanged.AddListener(OnMasterVolumeChanged);
             _musicVolumeSlider.onValueChanged.AddListener(OnMusicVolumeChanged);
             _sfxVolumeSlider.onValueChanged.AddListener(OnSfxVolumeChanged);
+            _autoAttackToggle.onValueChanged.AddListener(OnAutoAttackChanged);
             _closeButton.onClick.AddListener(OnCloseClicked);
 
             LocalizationService.LanguageChanged += OnLocalizationChanged;
@@ -92,6 +94,7 @@ namespace Hunter.Presentation.Menu
             _masterVolumeSlider.onValueChanged.RemoveListener(OnMasterVolumeChanged);
             _musicVolumeSlider.onValueChanged.RemoveListener(OnMusicVolumeChanged);
             _sfxVolumeSlider.onValueChanged.RemoveListener(OnSfxVolumeChanged);
+            _autoAttackToggle.onValueChanged.RemoveListener(OnAutoAttackChanged);
             _closeButton.onClick.RemoveListener(OnCloseClicked);
 
             // Громкость сохраняется отложенно: при закрытии окна записываем выбранные значения.
@@ -162,6 +165,7 @@ namespace Hunter.Presentation.Menu
                 _masterVolumeValue == null ||
                 _musicVolumeValue == null ||
                 _sfxVolumeValue == null ||
+                _autoAttackToggle == null ||
                 _closeButton == null)
             {
                 Debug.LogError(MissingControlsMessage, this);
@@ -247,6 +251,7 @@ namespace Hunter.Presentation.Menu
             _masterVolumeSlider.SetValueWithoutNotify(GameSettings.MasterVolume);
             _musicVolumeSlider.SetValueWithoutNotify(GameSettings.MusicVolume);
             _sfxVolumeSlider.SetValueWithoutNotify(GameSettings.SfxVolume);
+            _autoAttackToggle.SetIsOnWithoutNotify(GameSettings.AutoAttack);
 
             UpdateVolumeText(_masterVolumeValue, GameSettings.MasterVolume);
             UpdateVolumeText(_musicVolumeValue, GameSettings.MusicVolume);
@@ -332,6 +337,11 @@ namespace Hunter.Presentation.Menu
         {
             GameSettings.SetSfxVolume(value);
             UpdateVolumeText(_sfxVolumeValue, value);
+        }
+
+        private void OnAutoAttackChanged(bool value)
+        {
+            GameSettings.SetAutoAttack(value);
         }
 
         private void OnCloseClicked()
