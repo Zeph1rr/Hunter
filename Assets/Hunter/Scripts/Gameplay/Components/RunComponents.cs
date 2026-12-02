@@ -36,6 +36,17 @@ namespace Hunter.Gameplay.Components
         /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
         public int LastBuildHuntNumber;
 
+        /// <summary>
+        /// Действует дебафф «Позор племени»: следующая охота принесёт вдвое меньше ресурсов.
+        /// </summary>
+        public bool ShameActive;
+
+        /// <summary>
+        /// Забег завершён изгнанием: система сохранения удаляет файл слота.
+        /// Флаг снимает система сохранения.
+        /// </summary>
+        public bool ExpulsionRequested;
+
         /// <summary>Прогресс изменился и должен быть записан в файл. Флаг снимает система сохранения.</summary>
         public bool SaveRequested;
     }

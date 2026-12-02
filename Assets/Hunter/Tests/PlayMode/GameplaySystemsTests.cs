@@ -26,6 +26,8 @@ namespace Hunter.Tests.PlayMode
         private const float LethalHealth = 1f;
         private const int DebugWave = 5;
         private const int FramesForCombat = 3;
+        private const int WalletSupplies = 10;
+        private const int WalletRelics = 4;
 
         private HunterTestWorld _scenario;
         private bool _previousRunInBackground;
@@ -465,6 +467,90 @@ namespace Hunter.Tests.PlayMode
             _scenario.Step();
 
             Assert.That(_scenario.GetHunt().Phase, Is.EqualTo(HuntPhase.Exited));
+        }
+
+        [Test]
+        public void EscapeDuringWave_OpensEscapeConfirmAndPausesCombat()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.EscapeConfirm));
+            Assert.That(_scenario.EntityManager.HasComponent<HuntCombatTag>(_scenario.HuntEntity), Is.False);
+        }
+
+        [Test]
+        public void EscapeConfirmStay_ResumesWave()
+        {
+            _scenario.SetHuntPhase(HuntPhase.EscapeConfirm, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(FarPlayerPositionX, 0f), true);
+            _scenario.SetContinueRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.WaveActive));
+            Assert.That(_scenario.EntityManager.HasComponent<HuntCombatTag>(_scenario.HuntEntity), Is.True);
+        }
+
+        [Test]
+        public void EscapeConfirmExit_ExitsWithShame()
+        {
+            var run = _scenario.CreateRunProgress();
+            _scenario.SetWallet(WalletSupplies, WalletRelics);
+            _scenario.SetHuntPhase(HuntPhase.EscapeConfirm, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.Exited));
+            Assert.That(hunt.FledDuringWave, Is.True);
+
+            var progress = _scenario.GetRunProgress(run);
+            Assert.That(progress.ShameActive, Is.True);
+            Assert.That(progress.ExpulsionRequested, Is.False);
+            Assert.That(progress.SaveRequested, Is.True);
+            Assert.That(progress.Supplies, Is.EqualTo(WalletSupplies));
+            Assert.That(progress.Relics, Is.EqualTo(WalletRelics));
+        }
+
+        [Test]
+        public void ShameActive_HalvesNextHuntLoot()
+        {
+            var run = _scenario.CreateRunProgress(shameActive: true);
+            _scenario.SetWallet(WalletSupplies, WalletRelics);
+            _scenario.SetHuntPhase(HuntPhase.WaveCleared, HuntDefaults.TotalWaves);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.Victory));
+            Assert.That(hunt.ShameApplied, Is.True);
+
+            var progress = _scenario.GetRunProgress(run);
+            Assert.That(progress.ShameActive, Is.False);
+            Assert.That(progress.Supplies, Is.EqualTo(WalletSupplies / 2));
+            Assert.That(progress.Relics, Is.EqualTo(WalletRelics / 2));
+        }
+
+        [Test]
+        public void ShameEscape_ExpelsHunter()
+        {
+            var run = _scenario.CreateRunProgress(shameActive: true);
+            _scenario.SetHuntPhase(HuntPhase.EscapeConfirm, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetHunt().Phase, Is.EqualTo(HuntPhase.Expelled));
+
+            var progress = _scenario.GetRunProgress(run);
+            Assert.That(progress.ExpulsionRequested, Is.True);
+            Assert.That(progress.SaveRequested, Is.False);
         }
 
         [Test]

@@ -29,6 +29,17 @@ namespace Hunter.Presentation.Progress
 
             var runEntity = _runQuery.GetSingletonEntity();
             var run = EntityManager.GetComponentData<RunProgress>(runEntity);
+
+            // Изгнание завершает забег: файл слота удаляется, сохранять больше нечего.
+            if (run.ExpulsionRequested)
+            {
+                run.ExpulsionRequested = false;
+                run.SaveRequested = false;
+                EntityManager.SetComponentData(runEntity, run);
+                RunSaveStorage.Default.DeleteSlot(run.SlotIndex);
+                return;
+            }
+
             if (!run.SaveRequested)
             {
                 return;

@@ -50,6 +50,9 @@ namespace Hunter.Core.Progress
         /// <summary>Номер охоты, в которую последний раз строили проект; 0 — ещё не строили.</summary>
         public int LastBuildHuntNumber = TribeBuildingRules.NoBuildHuntNumber;
 
+        /// <summary>Действует дебафф «Позор племени» до конца следующей охоты.</summary>
+        public bool ShameActive;
+
         /// <summary>Построенные здания забега.</summary>
         public List<BuildingId> Buildings = new List<BuildingId>();
 
@@ -108,6 +111,7 @@ namespace Hunter.Core.Progress
                 CampfireBuffId = CampfireBuffId,
                 CampfireBuffHuntsLeft = CampfireBuffHuntsLeft,
                 LastBuildHuntNumber = LastBuildHuntNumber,
+                ShameActive = ShameActive,
                 Buildings = new List<BuildingId>(Buildings),
                 Upgrades = new List<RunUpgradeLevel>(Upgrades),
                 CompletedHunts = CompletedHunts,

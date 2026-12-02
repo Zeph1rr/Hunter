@@ -3,7 +3,10 @@ using UnityEngine.UI;
 
 namespace Hunter.Presentation.UI
 {
-    /// <summary>Итоговый экран охоты: результат, пройденные волны, ресурсы и кнопка «В племя».</summary>
+    /// <summary>
+    /// Итоговый экран охоты: результат, пройденные волны, ресурсы и кнопка
+    /// «В племя» (после изгнания — «В главное меню»).
+    /// </summary>
     public sealed class HuntResultScreenView : MonoBehaviour
     {
         [SerializeField] private Text _title;

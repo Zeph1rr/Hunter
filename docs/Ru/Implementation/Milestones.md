@@ -1051,6 +1051,35 @@ Build Finished, Result: Success.
 
 ---
 
+## M7.8. Позор племени: побег из боя, дебафф и изгнание
+
+**Статус:** завершён (ветка `feature/qoa`).
+
+### Что сделано
+
+- Esc во время активной волны больше не игнорируется: `PlayerInput.ExitPressed` ставит `HuntState.ExitRequested`, а `HuntStateSystem` переводит охоту в новую фазу `HuntPhase.EscapeConfirm`. Бой на паузе — `HuntCombatTag` снимается, как на экране выбора улучшения.
+- Подтверждение использует уже готовый экран решения: `HuntScreenSystem` показывает `HuntDecisionScreen` с заголовком `hunt.escape.title` («Покинуть бой?»), подсказкой `hunt.escape.hint` и кнопками «Остаться» / «Выйти из охоты». «Остаться» (`ContinueRequested`) возвращает `WaveActive`, «Выйти из охоты» (`ExitRequested`) завершает охоту побегом.
+- «Позор племени»: `RunProgress.ShameActive` и `RunSnapshot.ShameActive`. Побег во время волны оставляет полную добычу, но ставит дебафф; следующая охота получает `RunRules.ShameResourcePercent` = 50% ресурсов (умножается на 75% при поражении), после расчёта дебафф снимается. Итоговый экран показывает `hunt.result.shame_next` или `hunt.result.shame_applied` по флагам `HuntState.FledDuringWave` и `HuntState.ShameApplied`.
+- Изгнание: повторный побег, когда дебафф уже действует, переводит охоту в `HuntPhase.Expelled`. `SettleHunt` в этом случае ничего не переносит и ставит только `RunProgress.ExpulsionRequested`; `RunSaveSystem` удаляет файл слота через `RunSaveStorage.DeleteSlot`. Итоговый экран — заголовок `hunt.result.expelled`, подсказка `hunt.result.expelled_hint`, пустая строка ресурсов и кнопка `hunt.result.menu` («В главное меню»), которая ставит `HuntState.MenuRequested`; `HuntSceneFlow` загружает `MainMenu` вместо `Tribe`.
+- Ворота поселения в карточке Племени предупреждают о действующем дебаффе ключом `tribe.card.shame`.
+- Формат сейва: `CurrentVersion = 5`. `ShameActive` пишется одним байтом в конец полезных данных; версии 1–4 читаются без дебаффа.
+- `translations.json`: `hunt.escape.title`, `hunt.escape.hint`, `hunt.result.expelled`, `hunt.result.expelled_hint`, `hunt.result.shame_applied`, `hunt.result.shame_next`, `hunt.result.menu`, `tribe.card.shame`.
+- Дизайн-документ `docs/Ru/Design/Combat.md` (7.2) дополнен подтверждением побега и последствиями изгнания.
+
+### Проверка
+
+- Компиляция: `unity recompile` — ошибок и предупреждений нет.
+- EditMode: 107/107 (было 106). В `RunSaveTests` добавлены round-trip `ShameActive` и чтение версии 4 без поля дебаффа.
+- PlayMode: 34/34 (было 29). Новые `EscapeDuringWave_OpensEscapeConfirmAndPausesCombat` (Esc открывает подтверждение и снимает `HuntCombatTag`), `EscapeConfirmStay_ResumesWave` («Остаться» возвращает волну), `EscapeConfirmExit_ExitsWithShame` (побег сохраняет добычу и ставит дебафф), `ShameActive_HalvesNextHuntLoot` (под дебаффом доезжает половина Припасов и Реликвий) и `ShameEscape_ExpelsHunter` (повторный побег переводит в `Expelled` и просит удалить слот).
+
+### Ограничения
+
+- Подтверждение побега не показывает кнопку «В главное меню» и не предлагает сохраниться: побег всегда пишет сейв через `RunSaveSystem` и возвращает в Племя (или в главное меню при изгнании).
+- Дебафф действует до конца следующей охоты независимо от её результата: победа, поражение и побег снимают его одинаково.
+- Изгнание удаляет файл слота сразу: вернуться к забегу нельзя, в списке загрузки слот пуст.
+
+---
+
 ## Как проводится автоматическая проверка
 
 ### Постоянные тесты

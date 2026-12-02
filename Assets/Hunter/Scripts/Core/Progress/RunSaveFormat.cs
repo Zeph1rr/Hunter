@@ -12,13 +12,13 @@ namespace Hunter.Core.Progress
     public static class RunSaveFormat
     {
         /// <summary>Текущая версия формата. При изменении состава полей увеличивается.</summary>
-        public const int CurrentVersion = 4;
+        public const int CurrentVersion = 5;
 
         /// <summary>
         /// Самая старая версия, которую ещё можно прочитать. Версия 1 не знает
         /// о номере охоты последней постройки, версия 2 — о статистике трофеев
-        /// и состоянии задания вождя, версия 3 — о событии костра и временном баффе;
-        /// отсутствующие поля читаются нулями.
+        /// и состоянии задания вождя, версия 3 — о событии костра и временном баффе,
+        /// версия 4 — о дебаффе «Позор племени»; отсутствующие поля читаются нулями.
         /// </summary>
         public const int MinimumSupportedVersion = 1;
 
@@ -273,6 +273,9 @@ namespace Hunter.Core.Progress
             writer.Write((int)snapshot.CampfireBuffId);
             writer.Write(snapshot.CampfireBuffHuntsLeft);
             writer.Write(snapshot.CampfireEventIndex);
+
+            // Пятая версия: дебафф «Позор племени».
+            writer.Write(snapshot.ShameActive);
         }
 
         private static RunSnapshot ReadPayload(BinaryReader reader, int version)
@@ -355,6 +358,12 @@ namespace Hunter.Core.Progress
                 snapshot.CampfireEventIndex = CampfireEventRules.IsActive(eventIndex)
                     ? eventIndex
                     : CampfireEventRules.NoEventIndex;
+            }
+
+            // Пятая версия: сейвы версий 1–4 читаются без «Позора племени».
+            if (version >= 5)
+            {
+                snapshot.ShameActive = reader.ReadBoolean();
             }
 
             return snapshot;

@@ -217,10 +217,10 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 | Prefab | Компонент-представление | Содержимое |
 |---|---|---|
 | `HuntStartScreen` | `HuntStartScreenView` | `Title` «ОХОТА», `Subtitle` «Отбей 5 волн и выживи», `Resources`, кнопка «Начать охоту», `DebugWaveRow` с `−`, подписью и `+` |
-| `HuntResultScreen` | `HuntResultScreenView` | `Title` («ПОБЕДА» / «ПОРАЖЕНИЕ» / «ОХОТА ЗАВЕРШЕНА»), `Subtitle`, `Resources`, одна кнопка «В племя» |
+| `HuntResultScreen` | `HuntResultScreenView` | `Title` («ПОБЕДА» / «ПОРАЖЕНИЕ» / «ОХОТА ЗАВЕРШЕНА» / «ИЗГНАНИЕ»), `Subtitle`, `Resources`, одна кнопка «В племя» (после изгнания — «В главное меню») |
 | `HuntUpgradeScreen` | `HuntUpgradeScreenView` | заголовок «ВЫБЕРИТЕ УЛУЧШЕНИЕ», `UpgradeHint`, три вложенных prefab-инстанса `HuntUpgradeCard` |
 | `HuntUpgradeCard` | `HuntUpgradeCardView` | `Title`, `Description`, `Hotkey`; используется всеми тремя слотами |
-| `HuntDecisionScreen` | `HuntDecisionScreenView` | заголовок «ПРОДОЛЖИТЬ ОХОТУ?», `DecisionHint`, кнопки «Остаться» и «Выйти из охоты» |
+| `HuntDecisionScreen` | `HuntDecisionScreenView` | заголовок «ПРОДОЛЖИТЬ ОХОТУ?» или «ПОКИНУТЬ БОЙ?», `DecisionHint`, кнопки «Остаться» и «Выйти из охоты» |
 | `HuntStatus` | `HuntStatusView` | текст «Волна N/M    Припасы: K  Реликвии: R» в правом верхнем углу |
 
 - Кнопки несут компонент `HuntButtonView`: ссылка на `Button`, цвета обычного состояния и наведения, доступ к `Image` и `RectTransform`. Карточка улучшения хранит ссылки на фон и тексты, поэтому система заполняет её через `SetContent`.
@@ -239,23 +239,26 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 - `Preparing` — виден стартовый экран.
 - `UpgradeSelection` — виден экран выбора улучшения, подпись показывает будущую волну из `PendingWaveNumber`. При отладочном старте экранов несколько, и подпись показывает прогресс: `Улучшение k из N` (`UpgradeScreenWave` и `UpgradeScreensLeft`).
 - `BetweenWaves` — виден экран решения «остаться или выйти»; подпись показывает, какая волна пройдена. До выбора «остаться» карточки улучшения не генерируются.
+- `EscapeConfirm` — тот же экран решения с заголовком `hunt.escape.title` и подсказкой `hunt.escape.hint` о «Позоре племени» и изгнании; бой на паузе, «Остаться» возвращает волну, «Выйти из охоты» завершает охоту побегом.
 - `Victory`, `Defeat`, `Exited` — виден итоговый экран: результат, число пройденных волн и оба ресурса из `ResourceWallet` (`Value` и `RelicValue`).
-- На итоговом экране одна кнопка — «В племя» (`TribeRequested`). Её обрабатывает `HuntSceneFlow`: он загружает сцену `Tribe`, а `GameplayBootstrap` перед следующей охотой очищает ECS-мир от сущностей прошлой охоты через `HuntWorldCleaner`. Сущность прогресса забега под очистку не попадает.
+- `Expelled` — итоговый экран «ИЗГНАНИЕ»: подсказка `hunt.result.expelled_hint`, пройденные волны и одна кнопка «В главное меню»; строка ресурсов пустая, потому что добыча изгнаннику не начисляется.
+- Побег из боя показывает в подзаголовке `hunt.result.shame_next`, охота под действующим «Позором» — `hunt.result.shame_applied`.
+- На итоговом экране одна кнопка: «В племя» (`TribeRequested`) или «В главное меню» после изгнания (`MenuRequested`). Её обрабатывает `HuntSceneFlow`: загружает `Tribe` или `MainMenu`, а `GameplayBootstrap` перед следующей охотой очищает ECS-мир от сущностей прошлой охоты через `HuntWorldCleaner`. Сущность прогресса забега под очистку не попадает.
 - На экране поражения пройденными считаются волны до текущей; в остальных случаях `WaveNumber` уже засчитан. Значение ограничено диапазоном `0…TotalWaves`.
 - Остальные фазы — экраны скрыты.
-- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested`, `HuntState.RestartRequested`, `HuntState.ContinueRequested`, `HuntState.ExitRequested` или `HuntState.TribeRequested`, а переход выполняет `HuntStateSystem` либо `HuntSceneFlow`.
+- Кнопки не меняют состояние напрямую: они выставляют `HuntState.StartRequested`, `HuntState.RestartRequested`, `HuntState.ContinueRequested`, `HuntState.ExitRequested`, `HuntState.TribeRequested` или `HuntState.MenuRequested`, а переход выполняет `HuntStateSystem` либо `HuntSceneFlow`.
 - Клики обрабатываются **без uGUI-событий**: система проверяет `RectTransformUtility.RectangleContainsScreenPoint` для кнопки или карточки и по нажатию ЛКМ ставит request. Причина: в этой сцене `EventSystem` и `InputSystemUIInputModule` создаются, ручной рейкаст находит `Button`, но pointer-события до элемента не доходят (нет даже подсветки при наведении).
 - Подсветка кнопок и карточек тоже своя: цвет `Image` меняется при наведении.
 - Space и Enter подтверждают стартовый и итоговый экраны; карточку улучшения можно выбрать клавишами 1–3 (включая цифровой блок). На экране решения Space и Enter означают «остаться».
 - После показа экрана действует пауза `ConfirmGuardSeconds` (0.3 с), чтобы клик по окну Game view не запускал охоту и не выбирал карточку.
-- `HuntStateSystem` обрабатывает `PlayerInput.ExitPressed` как `ExitRequested`, поэтому Esc на экране выбора, на экране решения или в паузе между волнами завершает охоту.
+- `HuntStateSystem` обрабатывает `PlayerInput.ExitPressed` как `ExitRequested`. Esc на экране выбора и между волнами завершает охоту, а во время волны открывает подтверждение `EscapeConfirm`: повторный Esc на нём означает «выйти из охоты».
 - Диагностика: один раз печатаются `[HuntUI] EventSystem=..., модуль=...` и `[HuntUI] canvas: ...`; на клик по кнопке — `[HuntUI] клик: попаданий рейкаста=..., верхний=..., над кнопкой=...`; выбор улучшения — `[HuntUI] улучшение: <название>`; решение между волнами — `[HuntUI] решение: остаться` / `[HuntUI] решение: выйти`; источник запроса логируется как `кнопка` или `ввод`.
 
 ### 5.3 Статусная строка
 
 - Текст `HuntStatus` закреплён в правом верхнем углу канваса с отступом 24 px.
 - Формат: `Волна N/M    Припасы: K  Реликвии: R` (ключ `hunt.status` в `translations.json`); в фазе выбора и на зачистке показывается номер текущей/будущей волны.
-- Строка видна в `UpgradeSelection`, `BetweenWaves`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
+- Строка видна в `UpgradeSelection`, `BetweenWaves`, `EscapeConfirm`, `WaveActive` и `WaveCleared`, скрыта на стартовом и итоговом экранах.
 - Оба ресурса читаются из синглтона `ResourceWallet` (`Value` и `RelicValue`), текст обновляется только при изменении значений.
 - Номер волны берётся из `PendingWaveNumber` на экране выбора и из `WaveNumber` в бою. Поведение совпадает с `HuntLogSystem`.
 
@@ -355,7 +358,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 - `GameplayBootstrap` — параметры арены и игрока;
 - `PresentationBootstrap` — `ViewPrefabRegistry`, `Gameplay/Views` и `HuntScreenPrefabRegistry`;
 - `InputBridge` — `HunterInputActions` и `Main Camera`;
-- `HuntSceneFlow` — загрузка `Tribe` по флагу `HuntState.TribeRequested`.
+- `HuntSceneFlow` — загрузка `Tribe` по флагу `HuntState.TribeRequested` и `MainMenu` по флагу `HuntState.MenuRequested`.
 
 На объекте `HUD` у `HudController` назначены обе `Image`-полосы. Текст здоровья и полоса босса в сцене не хранятся: их создаёт `HudController` в `Awake`.
 
@@ -389,7 +392,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 
 `EventSystem` сцены использует `InputSystemUIInputModule` с действиями `UI/Point`, `UI/Click`, `UI/Navigate`, `UI/Submit`, `UI/Cancel` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики и навигация по кнопкам работают через штатные uGUI-события.
 
-Возврат из охоты: на итоговом экране осталась одна кнопка «В племя». Она ставит `HuntState.TribeRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `Tribe`. Esc и кнопка «Выйти из охоты» по-прежнему ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно уйти в Племя.
+Возврат из охоты: на итоговом экране одна кнопка — «В племя». Она ставит `HuntState.TribeRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `Tribe`. Esc и кнопка «Выйти из охоты» ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно уйти в Племя; побег во время волны добавляет «Позор племени», а повторный побег с ним завершает забег изгнанием — тогда кнопка на итоговом экране называется «В главное меню» и грузит `MainMenu`, а файл сохранения уже удалён.
 
 ### 10.0 Окна имени и загрузки
 
@@ -511,6 +514,7 @@ Tribe (Canvas, CanvasScaler, GraphicRaycaster, TribeController)
 - Кнопка здания — это один `Image` (он же слот под спрайт) с `Button` и `TribeBuildingButton`; подписи и панели нет, название показывает карточка. Положение и размер кнопок задаются в редакторе и кодом не используются.
 - `TribeController.Start` читает снимок забега через `RunStateFactory.CreateSnapshot`; если сущности забега нет (сцена открыта напрямую в редакторе), имя показывается как «—».
 - Кнопки зданий подписываются в `OnEnable`, отписываются в `OnDisable`; нажатие открывает карточку, Esc и «Закрыть» её закрывают и снимают выбор.
+- Ворота поселения дополнительно предупреждают о «Позоре племени» ключом `tribe.card.shame`: пока дебафф действует, следующая охота принесёт вдвое меньше ресурсов, а побег из боя во время неё завершит забег изгнанием.
 - Действие карточки задаёт `TribeBuildingCatalog.GetAction`: Ворота поселения ведут в `Gameplay`, Ворота в скале вызывают `RunSession.TrySaveCurrentRun()` и при успехе грузят `MainMenu`, при ошибке показывают ключ `tribe.card.save_failed`; у Большого костра основной кнопки нет, варианты события — строки карточки.
 - Видимость зданий: стартовые видны всегда, Шатёр вождя — после двух завершённых охот (`TribeBuildingRules.IsChiefTentUnlocked`), остальные проекты — только после постройки (`TribeBuildingRules.IsBuilt`). Невидимые кнопки выключаются в `RefreshBuildingButtons`.
 - Шатёр вождя, Шатёр жрицы, Шатёр охотника и Большой костёр показывают список строк: контроллер создаёт копии неактивного `TribeCardRow`, расставляет их сверху вниз и растягивает описание и состояние так, чтобы список помещался между ними. Строка проекта вождя — «название — Припасы, Реликвии», строка жрицы — «название: описание · ур. N → N+1 — цена», строки охотника — «Пройдено охот: N», «Побед: V · Поражений: D», «Убито врагов: N · Боссов: B» и «Собрано Реликвий: R», строки костра — варианты ответа на событие. Недоступная строка выключается и получает подсказку `tribe.card.insufficient` или `tribe.card.build_limit`. Область строк — 860×190 из префаба, состояние под ней — высотой 66: в карточке не больше четырёх строк.

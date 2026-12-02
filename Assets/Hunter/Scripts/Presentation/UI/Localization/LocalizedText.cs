@@ -44,11 +44,16 @@ namespace Hunter.Presentation.UI
 
         /// <summary>
         /// Меняет ключ и сразу показывает перевод: нужно подписям, собранным в рантайме.
+        /// Регистр по умолчанию остаётся таким, какой задан в префабе.
         /// </summary>
-        public void SetKey(string key, bool uppercase = false)
+        public void SetKey(string key, bool? uppercase = null)
         {
             _key = key;
-            _uppercase = uppercase;
+            if (uppercase.HasValue)
+            {
+                _uppercase = uppercase.Value;
+            }
+
             Apply();
         }
 

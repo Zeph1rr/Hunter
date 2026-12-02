@@ -121,7 +121,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.ExitRequested)
                     {
                         SetPhase(ref hunt, HuntPhase.Exited);
-                        SettleHunt(ref state, HuntPhase.Exited);
+                        SettleHunt(ref state, ref hunt, HuntPhase.Exited);
                         break;
                     }
 
@@ -154,7 +154,49 @@ namespace Hunter.Gameplay.Systems
                     if (_alivePlayerQuery.IsEmptyIgnoreFilter)
                     {
                         SetPhase(ref hunt, HuntPhase.Defeat);
-                        SettleHunt(ref state, HuntPhase.Defeat);
+                        SettleHunt(ref state, ref hunt, HuntPhase.Defeat);
+                        break;
+                    }
+
+                    // Побег из боя подтверждается отдельным экраном: бой на паузе.
+                    if (hunt.ExitRequested)
+                    {
+                        SetPhase(ref hunt, HuntPhase.EscapeConfirm);
+                    }
+
+                    break;
+
+                case HuntPhase.EscapeConfirm:
+                    if (_alivePlayerQuery.IsEmptyIgnoreFilter)
+                    {
+                        SetPhase(ref hunt, HuntPhase.Defeat);
+                        SettleHunt(ref state, ref hunt, HuntPhase.Defeat);
+                        break;
+                    }
+
+                    if (hunt.ExitRequested)
+                    {
+                        // Повторный побег под дебаффом завершает забег изгнанием.
+                        var shameActive = SystemAPI.TryGetSingletonEntity<RunProgress>(out var runEntity) &&
+                                          SystemAPI.GetComponentRO<RunProgress>(runEntity).ValueRO.ShameActive;
+                        if (shameActive)
+                        {
+                            SetPhase(ref hunt, HuntPhase.Expelled);
+                            SettleHunt(ref state, ref hunt, HuntPhase.Expelled);
+                        }
+                        else
+                        {
+                            SetPhase(ref hunt, HuntPhase.Exited);
+                            hunt.FledDuringWave = true;
+                            SettleHunt(ref state, ref hunt, HuntPhase.Exited, fledDuringWave: true);
+                        }
+
+                        break;
+                    }
+
+                    if (hunt.ContinueRequested)
+                    {
+                        SetPhase(ref hunt, HuntPhase.WaveActive);
                     }
 
                     break;
@@ -163,7 +205,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.ExitRequested)
                     {
                         SetPhase(ref hunt, HuntPhase.Exited);
-                        SettleHunt(ref state, HuntPhase.Exited);
+                        SettleHunt(ref state, ref hunt, HuntPhase.Exited);
                         break;
                     }
 
@@ -176,7 +218,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.WaveNumber >= hunt.TotalWaves)
                     {
                         SetPhase(ref hunt, HuntPhase.Victory);
-                        SettleHunt(ref state, HuntPhase.Victory);
+                        SettleHunt(ref state, ref hunt, HuntPhase.Victory);
                     }
                     else if (hunt.WaveNumber + 1 >= HuntDefaults.DecisionMinWave)
                     {
@@ -194,7 +236,7 @@ namespace Hunter.Gameplay.Systems
                     if (hunt.ExitRequested)
                     {
                         SetPhase(ref hunt, HuntPhase.Exited);
-                        SettleHunt(ref state, HuntPhase.Exited);
+                        SettleHunt(ref state, ref hunt, HuntPhase.Exited);
                         break;
                     }
 
@@ -316,12 +358,29 @@ namespace Hunter.Gameplay.Systems
 
         /// <summary>
         /// Переносит добычу охоты в прогресс забега. Вызывается один раз при переходе
-        /// в итоговую фазу; при поражении остаётся только 75% ресурсов.
+        /// в итоговую фазу; при поражении остаётся только 75% ресурсов, а «Позор племени»
+        /// урезает добычу следующей охоты вдвое. Побег во время волны ставит дебафф,
+        /// повторный побег с ним завершает забег изгнанием.
         /// </summary>
-        private void SettleHunt(ref SystemState state, HuntPhase phase)
+        private void SettleHunt(
+            ref SystemState state,
+            ref HuntState hunt,
+            HuntPhase phase,
+            bool fledDuringWave = false)
         {
             if (!SystemAPI.TryGetSingletonEntity<RunProgress>(out var runEntity))
             {
+                return;
+            }
+
+            var run = SystemAPI.GetComponentRW<RunProgress>(runEntity);
+            var completedHuntNumber = run.ValueRO.HuntNumber;
+
+            if (phase == HuntPhase.Expelled)
+            {
+                // Изгнание: добыча и статистика не переносятся, файл слота удалит RunSaveSystem.
+                run.ValueRW.ExpulsionRequested = true;
+                run.ValueRW.SaveRequested = false;
                 return;
             }
 
@@ -333,8 +392,18 @@ namespace Hunter.Gameplay.Systems
                 ? RunRules.DefeatResourcePercent
                 : RunRules.PercentScale;
 
-            var run = SystemAPI.GetComponentRW<RunProgress>(runEntity);
-            var completedHuntNumber = run.ValueRO.HuntNumber;
+            if (run.ValueRO.ShameActive)
+            {
+                percent = percent * RunRules.ShameResourcePercent / RunRules.PercentScale;
+                hunt.ShameApplied = true;
+                run.ValueRW.ShameActive = false;
+            }
+
+            if (fledDuringWave)
+            {
+                run.ValueRW.ShameActive = true;
+            }
+
             run.ValueRW.Supplies += wallet.Value * percent / RunRules.PercentScale;
             run.ValueRW.Relics += wallet.RelicValue * percent / RunRules.PercentScale;
             run.ValueRW.HuntNumber = completedHuntNumber + 1;
@@ -540,6 +609,8 @@ namespace Hunter.Gameplay.Systems
 
             hunt.StartRequested = false;
             hunt.ExitRequested = false;
+            hunt.FledDuringWave = false;
+            hunt.ShameApplied = false;
 
             // Рестарт возвращает к первой волне, но сначала снова предлагает улучшение.
             // Отладочный старт сохраняется и после рестарта: тестировать нужную волну можно повторно.

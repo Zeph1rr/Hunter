@@ -59,14 +59,29 @@ namespace Hunter.Gameplay.Components
         /// <summary>Запрос выхода между волнами по Esc.</summary>
         public bool ExitRequested;
 
-        /// <summary>Запрос «остаться в охоте» с экрана решения между волнами.</summary>
+        /// <summary>
+        /// Запрос «остаться в охоте» с экрана решения между волнами
+        /// или с подтверждения побега во время волны.
+        /// </summary>
         public bool ContinueRequested;
+
+        /// <summary>Игрок покинул бой во время волны: результат даёт «Позор племени».</summary>
+        public bool FledDuringWave;
+
+        /// <summary>Добыча текущей охоты урезана дебаффом «Позор племени».</summary>
+        public bool ShameApplied;
 
         /// <summary>
         /// Запрос перехода в Племя с итогового экрана.
         /// Сцену загружает HuntSceneFlow: ECS-система не меняет сцены.
         /// </summary>
         public bool TribeRequested;
+
+        /// <summary>
+        /// Запрос перехода в главное меню после изгнания из племени.
+        /// Сцену загружает HuntSceneFlow.
+        /// </summary>
+        public bool MenuRequested;
     }
 
     /// <summary>Счётчики текущей волны.</summary>

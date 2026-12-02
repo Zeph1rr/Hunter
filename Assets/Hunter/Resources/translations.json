@@ -38,12 +38,20 @@
     { "key": "hunt.decision.stay", "values": ["Остаться", "Stay"] },
     { "key": "hunt.decision.exit", "values": ["Выйти из охоты", "Leave the hunt"] },
 
+    { "key": "hunt.escape.title", "values": ["Покинуть бой?", "Leave the fight?"] },
+    { "key": "hunt.escape.hint", "values": ["Позор племени: следующая охота принесёт вдвое меньше ресурсов. Повторный побег — изгнание из племени.", "Tribe shame: the next hunt brings half the resources. Fleeing again means exile from the tribe."] },
+
     { "key": "hunt.result.victory", "values": ["Победа", "Victory"] },
     { "key": "hunt.result.defeat", "values": ["Поражение", "Defeat"] },
     { "key": "hunt.result.exited", "values": ["Охота завершена", "Hunt finished"] },
+    { "key": "hunt.result.expelled", "values": ["Изгнание", "Exile"] },
+    { "key": "hunt.result.expelled_hint", "values": ["Племя изгнало охотника: повторный побег из боя не прощают.", "The tribe has exiled the hunter: a second flight from battle is not forgiven."] },
+    { "key": "hunt.result.shame_applied", "values": ["Позор племени: добыча урезана вдвое.", "Tribe shame: the loot is halved."] },
+    { "key": "hunt.result.shame_next", "values": ["Позор племени: следующая охота принесёт вдвое меньше ресурсов.", "Tribe shame: the next hunt brings half the resources."] },
     { "key": "hunt.result.resources", "values": ["Припасы: {0} · Реликвии: {1}", "Supplies: {0} · Relics: {1}"] },
     { "key": "hunt.result.waves", "values": ["Пройдено волн: {0} из {1}", "Waves completed: {0} of {1}"] },
     { "key": "hunt.result.tribe", "values": ["В племя", "To the tribe"] },
+    { "key": "hunt.result.menu", "values": ["В главное меню", "To the main menu"] },
 
     { "key": "hunt.status", "values": ["Волна {0}/{1}    Припасы: {2}  Реликвии: {3}", "Wave {0}/{1}    Supplies: {2}  Relics: {3}"] },
     { "key": "hunt.debug.start", "values": ["Отладочный старт: волна {0} из {1} · улучшений: {2}", "Debug start: wave {0} of {1} · upgrades: {2}"] },
@@ -88,6 +96,7 @@
     { "key": "tribe.building.kennels.description", "values": ["Питомцы будут сопровождать охотника и менять стиль боя. Псарни заработают позже.", "Pets will accompany the hunter and change the style of combat. The kennels will open later."] },
     { "key": "tribe.card.next_hunt", "values": ["Следующая охота: {0}", "Next hunt: {0}"] },
     { "key": "tribe.card.ready_resources", "values": ["Неистраченные ресурсы: {0} Припасов, {1} Реликвий", "Unspent resources: {0} supplies, {1} relics"] },
+    { "key": "tribe.card.shame", "values": ["Позор племени: следующая охота принесёт вдвое меньше ресурсов.", "Tribe shame: the next hunt brings half the resources."] },
     { "key": "tribe.card.resources", "values": ["Припасы: {0} · Реликвии: {1}", "Supplies: {0} · Relics: {1}"] },
     { "key": "tribe.card.hunter_tent_status", "values": ["Трофеи обновляются после каждой охоты.", "Trophies update after every hunt."] },
     { "key": "tribe.card.campfire_idle", "values": ["У костра тихо. После каждой охоты, кроме первой, есть шанс 30%, что случится событие.", "The campfire is quiet. After every hunt except the first there is a 30% chance of an event."] },

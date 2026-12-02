@@ -57,6 +57,7 @@ namespace Hunter.Gameplay.Bootstrap
                 Supplies = snapshot.Supplies,
                 Relics = snapshot.Relics,
                 LastBuildHuntNumber = snapshot.LastBuildHuntNumber,
+                ShameActive = snapshot.ShameActive,
                 SaveRequested = false
             });
 
@@ -125,6 +126,7 @@ namespace Hunter.Gameplay.Bootstrap
                 Supplies = run.Supplies,
                 Relics = run.Relics,
                 LastBuildHuntNumber = run.LastBuildHuntNumber,
+                ShameActive = run.ShameActive,
                 CompletedHunts = statistics.CompletedHunts,
                 Victories = statistics.Victories,
                 Defeats = statistics.Defeats,
