@@ -1,8 +1,8 @@
 using Hunter.Core;
 using Hunter.Gameplay.Components;
+using Hunter.Presentation.UI;
 using Unity.Entities;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Hunter.Presentation.Menu
 {
@@ -50,7 +50,7 @@ namespace Hunter.Presentation.Menu
             }
 
             _loadRequested = true;
-            SceneManager.LoadScene(_huntQuery.GetSingleton<HuntState>().MenuRequested
+            SceneLoader.Load(_huntQuery.GetSingleton<HuntState>().MenuRequested
                 ? SceneNames.MainMenu
                 : SceneNames.Tribe);
         }

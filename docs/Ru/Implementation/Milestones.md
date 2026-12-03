@@ -1080,6 +1080,33 @@ Build Finished, Result: Success.
 
 ---
 
+## M7.9. Загрузочный экран между сценами
+
+**Статус:** завершён (ветка `feature/loadingscreen`).
+
+### Что сделано
+
+- `SceneLoader` (`Presentation/UI/SceneLoader.cs`) стал единственной точкой смены сцены: `MainMenuController`, `TribeController` и `HuntSceneFlow` вызывают `SceneLoader.Load(SceneNames.*)` вместо `SceneManager.LoadScene`. Прямых `LoadScene` в игровом коде больше нет.
+- Экран собран как префаб `Resources/UI/LoadingScreen.prefab`: канвас `ScreenSpaceOverlay` с `sortingOrder = 1000`, чёрный фон, арт `Images/UI/background_ork.png` на весь экран, затемнение 35 % и подпись `common.loading` в правом нижнем углу. Префаб лежит в `Resources`, поэтому его не нужно назначать в сценах.
+- `LoadingScreenView` создаётся через `DontDestroyOnLoad` и живёт до конца загрузки: 0.15 с появления, `SceneManager.LoadSceneAsync`, ожидание загрузки, минимум 0.75 с показа, 0.25 с затухания и уничтожение. `AspectRatioFitter` в `EnvelopeParent` обрезает арт под пропорции экрана.
+- Повторный `SceneLoader.Load` во время загрузки игнорируется; статический флаг сбрасывается в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`, потому что доменная перезагрузка выключена.
+- Если префаб не найден, сцена грузится напрямую через `SceneManager.LoadScene`; если сцены нет в Build Settings, пишется ошибка на русском и экран гаснет.
+- `translations.json`: ключ `common.loading` («Загрузка…» / «Loading…»).
+
+### Проверка
+
+- `unity recompile` — ошибок и предупреждений нет.
+- EditMode: 107/107. PlayMode: 34/34.
+- Ручная проверка в Play Mode через `unity command editor.playmode start` и `script eval`: в кадре вызова `SceneLoader.Load("Tribe")` существует один экземпляр экрана (`views=1`, `alpha≈0.03`, `isLoading=true`), после загрузки активна сцена `Tribe`, экземпляр уничтожен, флаг `_isLoading` сброшен. Скриншот `capture game_view` подтвердил арт и подпись в правом нижнем углу.
+- Переходы проверены в обе стороны: `Tribe → MainMenu` и `MainMenu → Tribe`.
+
+### Ограничения
+
+- Первая сцена (`MainMenu`) загружается Unity без экрана: загрузчик работает только на переходах, которые идут через `SceneLoader`.
+- Экран не показывает название сцены и проценты: только арт и подпись.
+
+---
+
 ## Как проводится автоматическая проверка
 
 ### Постоянные тесты
