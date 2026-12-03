@@ -1,0 +1,84 @@
+# Сборка Hunter при пуше в master.
+#
+# Секреты те же, что у тестов: UNITY_LICENSE, UNITY_EMAIL и UNITY_PASSWORD.
+
+name: Сборка
+
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.targetPlatform }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    # Матрица под разные системы: сейчас в ней только Windows x64.
+    # Новая платформа добавляется строкой в include, например:
+    #   - targetPlatform: StandaloneLinux64
+    #     artifactName: Hunter-Linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - targetPlatform: StandaloneWindows64
+            artifactName: Hunter-Windows
+
+    # Новый пуш отменяет предыдущую сборку той же платформы.
+    concurrency:
+      group: build-${{ github.ref }}-${{ matrix.targetPlatform }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Выгрузить репозиторий
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Образ Unity после распаковки занимает ~15 ГБ, а на раннере предустановлено
+      # много лишнего для сборки софта. Без очистки распаковка падает с no space left.
+      - name: Освободить место на раннере
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
+      # Отдельный ключ на каждую платформу: у сборок разный набор импортированных данных.
+      - name: Кэш Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ matrix.targetPlatform }}-${{ runner.os }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-${{ matrix.targetPlatform }}-${{ runner.os }}-
+
+      - name: Собрать ${{ matrix.targetPlatform }}
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          targetPlatform: ${{ matrix.targetPlatform }}
+          # Версию берём из ProjectSettings: билд совпадает с меню Hunter > Build > Windows.
+          versioning: None
+
+      - name: Сохранить сборку
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifactName }}
+          path: build/${{ matrix.targetPlatform }}
+          if-no-files-found: warn
+          retention-days: 14
