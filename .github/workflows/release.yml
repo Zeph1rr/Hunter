@@ -78,16 +78,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
-    # Матрица под разные системы: сейчас в ней только Windows x64.
-    # Новая платформа добавляется строкой в include, например:
-    #   - targetPlatform: StandaloneLinux64
-    #     targetName: Linux
+    # Матрица платформ релиза. Имя в targetName уходит в имена файлов
+    # (Hunter-{targetName}-{tag}), targetPlatform — то, что понимает Unity.
     strategy:
       fail-fast: false
       matrix:
         include:
           - targetPlatform: StandaloneWindows64
             targetName: Windows
+          - targetPlatform: StandaloneLinux64
+            targetName: Linux
+          - targetPlatform: WebGL
+            targetName: Web
 
     steps:
       - name: Выгрузить репозиторий
@@ -141,26 +143,15 @@ jobs:
           # Версия сборки берётся из тега.
           versioning: Tag
 
-      # GameCI всегда собирает в build/<targetPlatform>, поэтому каталог
-      # переименовываем под имя архива и упаковываем целиком.
-      - name: Заархивировать сборку
-        run: |
-          # Сборка идёт в Docker, поэтому build/ принадлежит root:
-          # без смены владельца переименование папки падает с Permission denied.
-          sudo chown -R "$(id -u):$(id -g)" build
-          mkdir -p release
-          mv "build/${{ matrix.targetPlatform }}" "build/${build_name}"
-          cd build
-          zip -r "../release/${build_name}.zip" "${build_name}"
-
+      # В артефакт кладём сборку ровно в том виде, в каком её сделал Unity:
+      # DoNotShip убирается только при упаковке релиза.
       - name: Сохранить сборку
         uses: actions/upload-artifact@v4
         with:
-          name: Hunter-${{ matrix.targetPlatform }}
-          path: release/*.zip
+          name: Hunter-${{ matrix.targetName }}
+          path: build/${{ matrix.targetPlatform }}
           if-no-files-found: error
-          # Архив нужен только до создания релиза, дальше он лежит в Release.
-          retention-days: 1
+          retention-days: 14
 
   release:
     name: GitHub Release
@@ -178,9 +169,38 @@ jobs:
       - name: Забрать сборки
         uses: actions/download-artifact@v4
         with:
+          # Каждый артефакт остаётся в своей папке artifacts/Hunter-{targetName}.
           pattern: Hunter-*
-          path: release
-          merge-multiple: true
+          path: artifacts
+
+      - name: Собрать архивы для релиза
+        run: |
+          safe_tag=$(printf '%s' "${GITHUB_REF_NAME}" | tr '/' '-')
+          mkdir -p release release-src
+          shopt -s nullglob
+
+          for dir in artifacts/*; do
+            artifact=$(basename "${dir}")
+            target_name="${artifact#Hunter-}"
+            name="Hunter-${target_name}-${safe_tag}"
+
+            # WebGL Unity собирает во вложенную папку с именем сборки,
+            # Windows и Linux — файлами прямо в каталоге платформы.
+            if [ -d "${dir}/${name}" ]; then
+              cp -a "${dir}/${name}" release-src/
+            else
+              mkdir -p "release-src/${name}"
+              cp -a "${dir}/." "release-src/${name}/"
+            fi
+
+            # DoNotShip остаётся в артефакте сборки, но в релиз не попадает.
+            find "release-src/${name}" -name DoNotShip -prune -exec rm -rf {} +
+
+            (cd release-src && zip -qr "../release/${name}.zip" "${name}")
+            rm -rf "release-src/${name}"
+          done
+
+          ls -lh release
 
       - name: Сформировать changelog
         run: |
