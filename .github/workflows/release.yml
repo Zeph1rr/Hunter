@@ -145,6 +145,9 @@ jobs:
       # переименовываем под имя архива и упаковываем целиком.
       - name: Заархивировать сборку
         run: |
+          # Сборка идёт в Docker, поэтому build/ принадлежит root:
+          # без смены владельца переименование папки падает с Permission denied.
+          sudo chown -R "$(id -u):$(id -g)" build
           mkdir -p release
           mv "build/${{ matrix.targetPlatform }}" "build/${build_name}"
           cd build
