@@ -475,6 +475,18 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 - Если файла нет или он не разобрался, берутся значения по умолчанию: громкости 100 %/80 %/100 %, оконный без рамки, системный язык или английский.
 - Настройки читаются до загрузки сцены; сохранённое разрешение сразу применяется через `Screen.SetResolution`.
 
+### 10.3 Загрузочный экран
+
+Сервис переходов: `Assets/Hunter/Scripts/Presentation/UI/SceneLoader.cs`
+Экран: `Assets/Hunter/Scripts/Presentation/UI/LoadingScreenView.cs`, префаб `Assets/Hunter/Resources/UI/LoadingScreen.prefab`
+
+- Все переходы между сценами идут через `SceneLoader.Load(SceneNames.*)`: `MainMenuController`, `TribeController` и `HuntSceneFlow` больше не вызывают `SceneManager.LoadScene` напрямую.
+- `SceneLoader` читает префаб через `Resources.Load<LoadingScreenView>("UI/LoadingScreen")`, инстанцирует его и вызывает `DontDestroyOnLoad`, поэтому экран переживает смену сцены. Повторный `Load` во время загрузки игнорируется, а статический флаг сбрасывается в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`, потому что доменная перезагрузка в проекте выключена.
+- `LoadingScreenView` показывает арт `Images/UI/background_ork.png` на весь экран и подпись `common.loading` («Загрузка…» / «Loading…») в правом нижнем углу: `anchorMin`/`anchorMax` = `(1, 0)`, отступ 40 px справа и 30 px снизу, выравнивание `MiddleRight`. `AspectRatioFitter` в режиме `EnvelopeParent` обрезает края арта под пропорции экрана, поэтому фон заполняет окно любого размера.
+- Порядок показа: затемнение 0.15 с, `SceneManager.LoadSceneAsync`, при необходимости пауза до 0.75 с минимального показа, затухание 0.25 с и уничтожение объекта. Канвас имеет `sortingOrder = 1000`, поэтому перекрывает HUD и меню.
+- Если префаб не найден, сцена грузится сразу через `SceneManager.LoadScene`, чтобы игра не застряла; если сцены нет в Build Settings, пишется ошибка и экран гаснет.
+- Префаб лежит в `Resources`, поэтому дополнительно регистрировать его в сценах не нужно: экран доступен из любой сцены.
+
 ---
 
 ## 11. Племя

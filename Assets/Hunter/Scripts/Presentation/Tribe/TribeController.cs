@@ -6,12 +6,12 @@ using Hunter.Core.Progress;
 using Hunter.Gameplay.Bootstrap;
 using Hunter.Gameplay.Components;
 using Hunter.Presentation.Progress;
+using Hunter.Presentation.UI;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Events;
 using UnityEngine.InputSystem;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Hunter.Presentation.Tribe
@@ -989,13 +989,13 @@ namespace Hunter.Presentation.Tribe
             switch (TribeBuildingCatalog.GetAction(_openBuilding.Value))
             {
                 case TribeBuildingAction.Hunt:
-                    SceneManager.LoadScene(SceneNames.Gameplay);
+                    SceneLoader.Load(SceneNames.Gameplay);
                     break;
 
                 case TribeBuildingAction.SaveAndExit:
                     if (RunSession.TrySaveCurrentRun())
                     {
-                        SceneManager.LoadScene(SceneNames.MainMenu);
+                        SceneLoader.Load(SceneNames.MainMenu);
                     }
                     else
                     {

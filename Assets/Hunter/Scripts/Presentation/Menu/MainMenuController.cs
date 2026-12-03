@@ -1,9 +1,9 @@
 using Hunter.Core;
 using Hunter.Gameplay.Bootstrap;
 using Hunter.Presentation.Progress;
+using Hunter.Presentation.UI;
 using Unity.Entities;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Hunter.Presentation.Menu
@@ -206,7 +206,7 @@ namespace Hunter.Presentation.Menu
                 return;
             }
 
-            SceneManager.LoadScene(SceneNames.Tribe);
+            SceneLoader.Load(SceneNames.Tribe);
         }
 
         private void OnReplaceSlotChosen(int slotIndex)
@@ -239,7 +239,7 @@ namespace Hunter.Presentation.Menu
                 return;
             }
 
-            SceneManager.LoadScene(SceneNames.Gameplay);
+            SceneLoader.Load(SceneNames.Gameplay);
         }
 
         private void OnSettingsClicked()
