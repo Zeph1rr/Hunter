@@ -19,8 +19,22 @@ namespace Hunter.Gameplay.Components
     {
         public float2 Move;
         public float2 Aim;
+
+        /// <summary>ЛКМ удерживается: обычная атака повторяется по кулдауну.</summary>
         public bool AttackHeld;
+
+        /// <summary>Автоатака из настроек: система сама бьёт ближайшую цель в радиусе.</summary>
+        public bool AutoAttack;
+
+        /// <summary>Клавиша 1: кулдаун-способность персонажа.</summary>
         public bool AbilityPressed;
+
+        /// <summary>Клавиша 2: заклинание Шатра шамана (заглушка до реализации шатра).</summary>
+        public bool ShamanAbilityPressed;
+
+        /// <summary>Клавиша 3: способность питомца (заглушка на будущее).</summary>
+        public bool PetAbilityPressed;
+
         public bool ExitPressed;
     }
 

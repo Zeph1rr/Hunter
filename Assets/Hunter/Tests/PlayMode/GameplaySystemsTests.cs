@@ -22,7 +22,12 @@ namespace Hunter.Tests.PlayMode
         private const float DropEnemyPositionX = -4f;
         private const float PickupPositionX = 0.2f;
         private const int PickupValue = 5;
+        private const float HealPickupDamage = 40f;
+        private const float LethalHealth = 1f;
+        private const int DebugWave = 5;
         private const int FramesForCombat = 3;
+        private const int WalletSupplies = 10;
+        private const int WalletRelics = 4;
 
         private HunterTestWorld _scenario;
         private bool _previousRunInBackground;
@@ -126,7 +131,8 @@ namespace Hunter.Tests.PlayMode
             _scenario.Step();
 
             Assert.That(_scenario.EntityManager.Exists(enemy), Is.False);
-            Assert.That(_scenario.CountEntities<PickupTag>(), Is.EqualTo(SnowBeastDefaults.DropAmount));
+            Assert.That(_scenario.CountEntities<ResourceDrop>(), Is.EqualTo(SnowBeastDefaults.DropAmount));
+            Assert.That(_scenario.CountEntities<HealDrop>(), Is.LessThanOrEqualTo(1));
             Assert.That(_scenario.GetWallet(), Is.Zero);
         }
 
@@ -146,6 +152,65 @@ namespace Hunter.Tests.PlayMode
 
             Assert.That(_scenario.GetWallet(), Is.EqualTo(PickupValue * PickupDefaults.Value));
             Assert.That(entityManager.Exists(pickup), Is.False);
+        }
+
+        [Test]
+        public void HealPickup_RestoresPlayerHealth()
+        {
+            var entityManager = _scenario.EntityManager;
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth - HealPickupDamage);
+            var pickup = CreateHealPickup(PickupPositionX);
+
+            _scenario.Step();
+
+            var expected = BerserkDefaults.MaxHealth - HealPickupDamage + PickupDefaults.HealAmount;
+            Assert.That(_scenario.GetPlayerHealth().Current, Is.EqualTo(expected).Within(Tolerance));
+            Assert.That(entityManager.Exists(pickup), Is.False);
+            Assert.That(_scenario.GetWallet(), Is.Zero);
+        }
+
+        [Test]
+        public void HealPickup_DoesNotExceedMaxHealth()
+        {
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth);
+            CreateHealPickup(PickupPositionX);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetPlayerHealth().Current, Is.EqualTo(BerserkDefaults.MaxHealth).Within(Tolerance));
+            Assert.That(_scenario.CountEntities<HealDrop>(), Is.Zero);
+        }
+
+        [Test]
+        public void WaveEnd_CollectsRemainingPickups()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetPlayerPosition(new float2(FarPlayerPositionX, 0f));
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth - HealPickupDamage);
+            var resource = CreateResourcePickup(DropEnemyPositionX);
+            var heal = CreateHealPickup(DropEnemyPositionX);
+
+            _scenario.Step();
+
+            var expectedHealth = BerserkDefaults.MaxHealth - HealPickupDamage + PickupDefaults.HealAmount;
+            Assert.That(_scenario.GetWallet(), Is.EqualTo(PickupValue * PickupDefaults.Value));
+            Assert.That(_scenario.GetPlayerHealth().Current, Is.EqualTo(expectedHealth).Within(Tolerance));
+            Assert.That(_scenario.EntityManager.Exists(resource), Is.False);
+            Assert.That(_scenario.EntityManager.Exists(heal), Is.False);
+        }
+
+        [Test]
+        public void ActiveWave_KeepsDistantPickupsOnArena()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetPlayerPosition(new float2(FarPlayerPositionX, 0f));
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), true);
+            var pickup = CreateResourcePickup(DropEnemyPositionX);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetWallet(), Is.Zero);
+            Assert.That(_scenario.EntityManager.Exists(pickup), Is.True);
         }
 
         [Test]
@@ -213,7 +278,7 @@ namespace Hunter.Tests.PlayMode
             var enemy = _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
 
             var health = _scenario.EntityManager.GetComponentData<Health>(enemy);
-            health.Current = 1f;
+            health.Current = LethalHealth;
             _scenario.EntityManager.SetComponentData(enemy, health);
             _scenario.SetPlayerInput(new PlayerInput
             {
@@ -224,6 +289,41 @@ namespace Hunter.Tests.PlayMode
             _scenario.Step(FramesForCombat);
 
             Assert.That(_scenario.EntityManager.Exists(enemy), Is.False);
+        }
+
+        [Test]
+        public void PlayerAutoAttack_KillsEnemyWithoutInput()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            var enemy = _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+
+            var health = _scenario.EntityManager.GetComponentData<Health>(enemy);
+            health.Current = LethalHealth;
+            _scenario.EntityManager.SetComponentData(enemy, health);
+            _scenario.SetPlayerInput(new PlayerInput { AutoAttack = true });
+
+            _scenario.Step(FramesForCombat);
+
+            Assert.That(_scenario.EntityManager.Exists(enemy), Is.False);
+        }
+
+        [Test]
+        public void PlayerIdle_DoesNotAttackEnemy()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            var enemy = _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+
+            var health = _scenario.EntityManager.GetComponentData<Health>(enemy);
+            health.Current = LethalHealth;
+            _scenario.EntityManager.SetComponentData(enemy, health);
+            _scenario.SetPlayerInput(new PlayerInput
+            {
+                Aim = new float2(MeleePositionX, 0f)
+            });
+
+            _scenario.Step(FramesForCombat);
+
+            Assert.That(_scenario.EntityManager.Exists(enemy), Is.True);
         }
 
         [Test]
@@ -239,6 +339,64 @@ namespace Hunter.Tests.PlayMode
 
             var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
             Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
+        }
+
+        [Test]
+        public void DebugStart_OpensUpgradeScreenForEachSkippedWave()
+        {
+            _scenario.EntityManager.AddComponentData(
+                _scenario.HuntEntity,
+                new DebugStartWave { Wave = DebugWave });
+            _scenario.SetStartRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.UpgradeSelection));
+            Assert.That(hunt.PendingWaveNumber, Is.EqualTo(DebugWave));
+            Assert.That(hunt.UpgradeScreensLeft, Is.EqualTo(DebugWave - HuntDefaults.FirstWaveNumber));
+            Assert.That(hunt.UpgradeScreenWave, Is.EqualTo(HuntDefaults.FirstWaveNumber));
+
+            var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
+            Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
+        }
+
+        [Test]
+        public void DebugStart_ChainedChoices_StartChosenWave()
+        {
+            _scenario.EntityManager.AddComponentData(
+                _scenario.HuntEntity,
+                new DebugStartWave { Wave = DebugWave });
+            var before = GetPlayerStats();
+            _scenario.SetStartRequested(true);
+            _scenario.Step();
+
+            var screens = DebugWave - HuntDefaults.FirstWaveNumber;
+            for (var screen = HuntDefaults.FirstWaveNumber; screen < screens; screen++)
+            {
+                _scenario.SetUpgradeChoice(0);
+                _scenario.Step();
+
+                var chainedHunt = _scenario.GetHunt();
+                Assert.That(chainedHunt.Phase, Is.EqualTo(HuntPhase.UpgradeSelection));
+                Assert.That(chainedHunt.PendingWaveNumber, Is.EqualTo(DebugWave));
+                Assert.That(chainedHunt.UpgradeScreenWave, Is.EqualTo(screen + 1));
+                Assert.That(chainedHunt.UpgradeScreensLeft, Is.EqualTo(screens - screen));
+            }
+
+            _scenario.SetUpgradeChoice(0);
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.WaveActive));
+            Assert.That(hunt.WaveNumber, Is.EqualTo(DebugWave));
+            Assert.That(hunt.UpgradeScreensLeft, Is.Zero);
+
+            var after = GetPlayerStats();
+            Assert.That(
+                HasUpgradeImpact(before, after),
+                Is.True,
+                "Улучшения, выбранные на экранах отладочного старта, должны примениться к игроку");
         }
 
         [Test]
@@ -270,6 +428,211 @@ namespace Hunter.Tests.PlayMode
 
             var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
             Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
+        }
+
+        [Test]
+        public void WaveCleared_OpensDecisionBeforeSecondWave()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveCleared, HuntDefaults.FirstWaveNumber);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.BetweenWaves));
+            Assert.That(hunt.PendingWaveNumber, Is.EqualTo(HuntDefaults.DecisionMinWave));
+        }
+
+        [Test]
+        public void DecisionContinue_OpensUpgradeSelection()
+        {
+            _scenario.SetHuntPhase(HuntPhase.BetweenWaves, HuntDefaults.FirstWaveNumber);
+            _scenario.SetContinueRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.UpgradeSelection));
+            Assert.That(hunt.PendingWaveNumber, Is.EqualTo(HuntDefaults.DecisionMinWave));
+
+            var choices = _scenario.EntityManager.GetBuffer<UpgradeChoices>(_scenario.HuntEntity);
+            Assert.That(choices.Length, Is.EqualTo(UpgradeRuleDefaults.ChoiceCount));
+        }
+
+        [Test]
+        public void DecisionExit_EndsHunt()
+        {
+            _scenario.SetHuntPhase(HuntPhase.BetweenWaves, HuntDefaults.DecisionMinWave);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetHunt().Phase, Is.EqualTo(HuntPhase.Exited));
+        }
+
+        [Test]
+        public void EscapeDuringWave_OpensEscapeConfirmAndPausesCombat()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.EscapeConfirm));
+            Assert.That(_scenario.EntityManager.HasComponent<HuntCombatTag>(_scenario.HuntEntity), Is.False);
+        }
+
+        [Test]
+        public void EscapeConfirmStay_ResumesWave()
+        {
+            _scenario.SetHuntPhase(HuntPhase.EscapeConfirm, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(FarPlayerPositionX, 0f), true);
+            _scenario.SetContinueRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.WaveActive));
+            Assert.That(_scenario.EntityManager.HasComponent<HuntCombatTag>(_scenario.HuntEntity), Is.True);
+        }
+
+        [Test]
+        public void EscapeConfirmExit_ExitsWithShame()
+        {
+            var run = _scenario.CreateRunProgress();
+            _scenario.SetWallet(WalletSupplies, WalletRelics);
+            _scenario.SetHuntPhase(HuntPhase.EscapeConfirm, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.Exited));
+            Assert.That(hunt.FledDuringWave, Is.True);
+
+            var progress = _scenario.GetRunProgress(run);
+            Assert.That(progress.ShameActive, Is.True);
+            Assert.That(progress.ExpulsionRequested, Is.False);
+            Assert.That(progress.SaveRequested, Is.True);
+            Assert.That(progress.Supplies, Is.EqualTo(WalletSupplies));
+            Assert.That(progress.Relics, Is.EqualTo(WalletRelics));
+        }
+
+        [Test]
+        public void ShameActive_HalvesNextHuntLoot()
+        {
+            var run = _scenario.CreateRunProgress(shameActive: true);
+            _scenario.SetWallet(WalletSupplies, WalletRelics);
+            _scenario.SetHuntPhase(HuntPhase.WaveCleared, HuntDefaults.TotalWaves);
+
+            _scenario.Step();
+
+            var hunt = _scenario.GetHunt();
+            Assert.That(hunt.Phase, Is.EqualTo(HuntPhase.Victory));
+            Assert.That(hunt.ShameApplied, Is.True);
+
+            var progress = _scenario.GetRunProgress(run);
+            Assert.That(progress.ShameActive, Is.False);
+            Assert.That(progress.Supplies, Is.EqualTo(WalletSupplies / 2));
+            Assert.That(progress.Relics, Is.EqualTo(WalletRelics / 2));
+        }
+
+        [Test]
+        public void ShameEscape_ExpelsHunter()
+        {
+            var run = _scenario.CreateRunProgress(shameActive: true);
+            _scenario.SetHuntPhase(HuntPhase.EscapeConfirm, HuntDefaults.FirstWaveNumber, totalEnemies: 1);
+            _scenario.SetExitRequested(true);
+
+            _scenario.Step();
+
+            Assert.That(_scenario.GetHunt().Phase, Is.EqualTo(HuntPhase.Expelled));
+
+            var progress = _scenario.GetRunProgress(run);
+            Assert.That(progress.ExpulsionRequested, Is.True);
+            Assert.That(progress.SaveRequested, Is.False);
+        }
+
+        [Test]
+        public void PlayerAttack_QueuesMeleeEffect()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+            _scenario.SetPlayerInput(new PlayerInput
+            {
+                Aim = new float2(MeleePositionX, 0f),
+                AttackHeld = true
+            });
+
+            _scenario.Step(FramesForCombat);
+
+            var effects = _scenario.EntityManager.GetBuffer<MeleeAttackEffects>(_scenario.MeleeEffectsEntity);
+            Assert.That(effects.Length, Is.GreaterThan(0));
+
+            var effect = effects[0];
+            Assert.That(effect.Owner, Is.EqualTo(MeleeEffectOwner.Player));
+            Assert.That(effect.Radius, Is.EqualTo(BerserkDefaults.SplashRadius).Within(Tolerance));
+            Assert.That(effect.Position.x, Is.EqualTo(MeleePositionX).Within(Tolerance));
+        }
+
+        /// <summary>Снимок характеристик игрока для проверки отладочных улучшений.</summary>
+        private PlayerStats GetPlayerStats()
+        {
+            var entityManager = _scenario.EntityManager;
+            var player = _scenario.PlayerEntity;
+            var health = entityManager.GetComponentData<Health>(player);
+            var attack = entityManager.GetComponentData<AttackStats>(player);
+            var ability = entityManager.GetComponentData<Ability>(player);
+            var moveSpeed = entityManager.GetComponentData<MoveSpeed>(player);
+
+            return new PlayerStats
+            {
+                MaxHealth = health.Max,
+                Damage = attack.Damage,
+                AttackCooldown = attack.Cooldown,
+                MoveSpeed = moveSpeed.Value,
+                AbilityCooldown = ability.Cooldown,
+                SplashRadius = attack.Radius
+            };
+        }
+
+        /// <summary>Хотя бы одна характеристика изменилась в сторону улучшения.</summary>
+        private static bool HasUpgradeImpact(in PlayerStats before, in PlayerStats after)
+        {
+            return after.MaxHealth > before.MaxHealth ||
+                   after.Damage > before.Damage ||
+                   after.AttackCooldown < before.AttackCooldown ||
+                   after.MoveSpeed > before.MoveSpeed ||
+                   after.AbilityCooldown < before.AbilityCooldown ||
+                   after.SplashRadius > before.SplashRadius;
+        }
+
+        /// <summary>Создаёт предмет с Припасами в указанной точке и возвращает его сущность.</summary>
+        private Entity CreateResourcePickup(float positionX)
+        {
+            var entityManager = _scenario.EntityManager;
+            var pickup = entityManager.CreateEntity();
+            entityManager.AddComponentData(pickup, new PickupTag());
+            entityManager.AddComponentData(pickup, new ResourceDrop { Value = PickupValue });
+            entityManager.AddComponentData(pickup, new CollisionRadius { Value = PickupDefaults.CollisionRadius });
+            entityManager.AddComponentData(
+                pickup,
+                LocalTransform.FromPosition(new float3(positionX, 0f, 0f)));
+            return pickup;
+        }
+
+        /// <summary>Создаёт лечебный предмет рядом с игроком и возвращает его сущность.</summary>
+        private Entity CreateHealPickup(float positionX)
+        {
+            var entityManager = _scenario.EntityManager;
+            var pickup = entityManager.CreateEntity();
+            entityManager.AddComponentData(pickup, new PickupTag());
+            entityManager.AddComponentData(pickup, new HealDrop { Amount = PickupDefaults.HealAmount });
+            entityManager.AddComponentData(pickup, new CollisionRadius { Value = PickupDefaults.CollisionRadius });
+            entityManager.AddComponentData(
+                pickup,
+                LocalTransform.FromPosition(new float3(positionX, 0f, 0f)));
+            return pickup;
         }
     }
 }

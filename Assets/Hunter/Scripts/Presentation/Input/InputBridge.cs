@@ -1,4 +1,5 @@
 using Hunter.Gameplay.Components;
+using Hunter.Presentation.Menu;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
@@ -17,7 +18,9 @@ namespace Hunter.Presentation.Input
         private const string MoveActionName = "Move";
         private const string AimActionName = "Aim";
         private const string AttackActionName = "Attack";
-        private const string AbilityActionName = "Ability";
+        private const string CharacterAbilityActionName = "AbilityCharacter";
+        private const string ShamanAbilityActionName = "AbilityShaman";
+        private const string PetAbilityActionName = "AbilityPet";
         private const string ExitActionName = "Exit";
 
         [SerializeField] private InputActionAsset _actions;
@@ -27,7 +30,9 @@ namespace Hunter.Presentation.Input
         private InputAction _moveAction;
         private InputAction _aimAction;
         private InputAction _attackAction;
-        private InputAction _abilityAction;
+        private InputAction _characterAbilityAction;
+        private InputAction _shamanAbilityAction;
+        private InputAction _petAbilityAction;
         private InputAction _exitAction;
         private EntityManager _entityManager;
         private Entity _playerEntity = Entity.Null;
@@ -45,7 +50,9 @@ namespace Hunter.Presentation.Input
             _moveAction = _actionMap.FindAction(MoveActionName, true);
             _aimAction = _actionMap.FindAction(AimActionName, true);
             _attackAction = _actionMap.FindAction(AttackActionName, true);
-            _abilityAction = _actionMap.FindAction(AbilityActionName, true);
+            _characterAbilityAction = _actionMap.FindAction(CharacterAbilityActionName, true);
+            _shamanAbilityAction = _actionMap.FindAction(ShamanAbilityActionName, true);
+            _petAbilityAction = _actionMap.FindAction(PetAbilityActionName, true);
             _exitAction = _actionMap.FindAction(ExitActionName, true);
         }
 
@@ -83,7 +90,10 @@ namespace Hunter.Presentation.Input
                 Move = _moveAction.ReadValue<Vector2>(),
                 Aim = ReadAimWorldPosition(screenPosition),
                 AttackHeld = _attackAction.IsPressed(),
-                AbilityPressed = _abilityAction.WasPressedThisFrame(),
+                AutoAttack = GameSettings.AutoAttack,
+                AbilityPressed = _characterAbilityAction.WasPressedThisFrame(),
+                ShamanAbilityPressed = _shamanAbilityAction.WasPressedThisFrame(),
+                PetAbilityPressed = _petAbilityAction.WasPressedThisFrame(),
                 ExitPressed = _exitAction.WasPressedThisFrame()
             };
 

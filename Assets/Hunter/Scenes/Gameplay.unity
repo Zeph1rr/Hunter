@@ -417,6 +417,7 @@ GameObject:
   - component: {fileID: 569473964}
   - component: {fileID: 569473963}
   - component: {fileID: 569473962}
+  - component: {fileID: 569473966}
   m_Layer: 0
   m_Name: Gameplay
   m_TagString: Untagged
@@ -452,6 +453,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.Bootstrap.PresentationBootstrap
   _viewPrefabRegistry: {fileID: 11400000, guid: 27e6fd4b763376d48a2fb9c29adf28a9, type: 2}
   _viewsRoot: {fileID: 1045528045}
+  _huntScreenRegistry: {fileID: 11400000, guid: 22a39880526bff245a01dac7784fdc3c, type: 2}
 --- !u!114 &569473964
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -479,12 +481,10 @@ MonoBehaviour:
   _playerAbilityCooldown: 8
   _playerAbilityRadius: 3
   _playerCollisionRadius: 0.45
-  _dummyViewId: 1
-  _dummyMaxHealth: 100
-  _dummyArmor: 0
-  _dummyCollisionRadius: 0.5
-  _dummyRespawnDelay: 3
-  _dummyPosition: {x: 4, y: 0}
+  _enemyCatalog: {fileID: 0}
+  _totalWaves: 5
+  _bossWaveInterval: 5
+  _randomSeed: 20260113
 --- !u!4 &569473965
 Transform:
   m_ObjectHideFlags: 0
@@ -501,6 +501,18 @@ Transform:
   - {fileID: 1045528045}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &569473966
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 569473961}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 357344d72d5c37f4e86b2972df579529, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Hunter.Presentation::Hunter.Presentation.Menu.HuntSceneFlow
 --- !u!1 &825967722
 GameObject:
   m_ObjectHideFlags: 0

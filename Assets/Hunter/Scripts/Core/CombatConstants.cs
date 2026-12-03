@@ -122,7 +122,9 @@ namespace Hunter.Core
         public const float ProjectileRadius = 0.22f;
         public const float ProjectileCooldown = 3.4f;
         public const int DangerValue = 20;
-        public const int DropAmount = 12;
+
+        /// <summary>Сколько Припасов выпадает из босса; Реликвии считаются отдельно.</summary>
+        public const int DropAmount = 10;
 
         /// <summary>Номер первой фазы босса.</summary>
         public const int FirstPhase = 1;
@@ -171,8 +173,41 @@ namespace Hunter.Core
         /// <summary>Масштаб представления предмета.</summary>
         public const float ViewScale = 0.35f;
 
-        /// <summary>Цвет представления предмета. Общий для всех ресурсов MVP.</summary>
+        /// <summary>Цвет представления Припасов.</summary>
         public static readonly Color Tint = new Color(0.42f, 0.9f, 0.55f, 1f);
+
+        /// <summary>Цвет представления Реликвий: холодный синий, чтобы отличать от Припасов.</summary>
+        public static readonly Color RelicTint = new Color(0.5f, 0.75f, 1f, 1f);
+
+        /// <summary>Шанс, что вместе с ресурсами из врага выпадет лечебный предмет.</summary>
+        public const float HealChance = 0.05f;
+
+        /// <summary>Сколько здоровья восстанавливает лечебный предмет.</summary>
+        public const float HealAmount = 15f;
+
+        /// <summary>Масштаб представления лечебного предмета: чуть крупнее ресурса.</summary>
+        public const float HealViewScale = 0.45f;
+
+        /// <summary>Цвет представления лечебного предмета.</summary>
+        public static readonly Color HealTint = new Color(0.95f, 0.32f, 0.36f, 1f);
+    }
+
+    /// <summary>
+    /// Параметры показа коллайдера ближнего удара.
+    /// </summary>
+    public static class MeleeEffectDefaults
+    {
+        /// <summary>Сколько секунд виден коллайдер удара.</summary>
+        public const float Duration = 0.22f;
+
+        /// <summary>
+        /// Сколько событий можно накопить, если presentation-слой не успевает их забрать.
+        /// Защищает буфер от бесконечного роста в тестах и при отключённом HUD.
+        /// </summary>
+        public const int MaxQueued = 64;
+
+        /// <summary>Минимальный радиус, ниже которого событие не отображается.</summary>
+        public const float MinRadius = 0.05f;
     }
 
     /// <summary>

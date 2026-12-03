@@ -1,4 +1,5 @@
 using Hunter.Core;
+using Hunter.Core.Localization;
 using Hunter.Gameplay.Components;
 using System.Collections.Generic;
 using Unity.Entities;
@@ -6,41 +7,53 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace Hunter.Presentation.UI
 {
     /// <summary>
-    /// Стартовый экран и экран итога охоты.
-    /// Строит uGUI программно, чтобы сцена не зависела от ручной сборки панелей.
+    /// Стартовый экран, выбор улучшения, решение между волнами и экран итога охоты.
+    /// Вёрстка лежит в prefab-ах из HuntScreenPrefabRegistry, система только показывает
+    /// нужное окно и обновляет тексты.
     /// Только читает ECS и отправляет request-флаги в HuntState.
     /// </summary>
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class HuntScreenSystem : SystemBase
     {
-        private const string FontResourceName = "LegacyRuntime.ttf";
-        private const string FallbackFontResourceName = "Arial.ttf";
         private const string CanvasObjectName = "HuntScreens";
         private const string EventSystemObjectName = "EventSystem";
-        private const string StartPanelName = "StartPanel";
-        private const string ResultPanelName = "ResultPanel";
 
-        private const string StartTitle = "ОХОТА";
-        private const string StartHint = "Отбей 5 волн и выживи";
-        private const string StartButtonLabel = "Начать охоту";
-        private const string VictoryTitle = "ПОБЕДА";
-        private const string DefeatTitle = "ПОРАЖЕНИЕ";
-        private const string ExitTitle = "ОХОТА ЗАВЕРШЕНА";
-        private const string RestartButtonLabel = "Заново";
-        private const string ResultResourcesFormat = "Собрано ресурсов: {0}";
-        private const string ResultWavesFormat = "Пройдено волн: {0} из {1}";
-        private const string MissingFontMessage = "HuntScreenSystem: не найден встроенный шрифт UI, тексты не отобразятся.";
+        private const string StartScreenLabel = "стартовый экран";
+        private const string ResultScreenLabel = "итоговый экран";
+        private const string UpgradeScreenLabel = "экран выбора улучшения";
+        private const string DecisionScreenLabel = "экран решения между волнами";
+        private const string StatusScreenLabel = "статусная строка";
+
+        // Ключи файла переводов: сами тексты живут в Resources/translations.json.
+        private const string VictoryTitleKey = "hunt.result.victory";
+        private const string DefeatTitleKey = "hunt.result.defeat";
+        private const string ExitTitleKey = "hunt.result.exited";
+        private const string ExpelledTitleKey = "hunt.result.expelled";
+        private const string ExpelledHintKey = "hunt.result.expelled_hint";
+        private const string ShameAppliedKey = "hunt.result.shame_applied";
+        private const string ShameNextKey = "hunt.result.shame_next";
+        private const string ResultResourcesKey = "hunt.result.resources";
+        private const string ResultWavesKey = "hunt.result.waves";
+        private const string ResultTribeKey = "hunt.result.tribe";
+        private const string ResultMenuKey = "hunt.result.menu";
+        private const string TribeButtonMessage = "[HuntUI] кнопка: в племя";
+        private const string MenuButtonMessage = "[HuntUI] кнопка: в главное меню";
+        private const string MissingRegistryMessage =
+            "HuntScreenSystem: не назначен HuntScreenPrefabRegistry, экраны охоты не будут показаны.";
+        private const string MissingScreenPrefabFormat =
+            "HuntScreenSystem: в HuntScreenPrefabRegistry не назначен prefab: {0}.";
+        private const string MissingViewComponentFormat =
+            "HuntScreenSystem: на объекте {0} нет компонента {1}.";
         private const string UiDiagnosticsFormat =
             "[HuntUI] EventSystem={0}, модуль={1}, клик мышью={2}, клавиатура={3}";
         private const string StartButtonMessage = "[HuntUI] кнопка: старт";
         private const string StartInputMessage = "[HuntUI] ввод: старт";
-        private const string RestartButtonMessage = "[HuntUI] кнопка: перезапуск";
-        private const string RestartInputMessage = "[HuntUI] ввод: перезапуск";
         private const string PointerDiagnosticsFormat =
             "[HuntUI] клик: попаданий рейкаста={0}, верхний={1}, над кнопкой={2}, точка=({3:0},{4:0})";
         private const string CanvasDiagnosticsFormat =
@@ -52,98 +65,101 @@ namespace Hunter.Presentation.UI
 
         private const string UpgradeSelectMessageFormat = "[HuntUI] улучшение: {0}";
         private const string UpgradeSelectFallbackFormat = "[HuntUI] улучшение: вариант {0}";
-        private const string UpgradePanelName = "UpgradePanel";
-        private const string UpgradeHintObjectName = "UpgradeHint";
-        private const string UpgradeTitleObjectName = "UpgradeTitle";
-        private const string UpgradeTitle = "ВЫБЕРИТЕ УЛУЧШЕНИЕ";
-        private const string UpgradeHintFormat = "Волна {0} из {1} · клик по карточке или клавиши 1–3";
-        private const string UpgradeCardNamePrefix = "UpgradeCard";
-        private const string UpgradeCardTitleObjectName = "Title";
-        private const string UpgradeCardDescriptionObjectName = "Description";
-        private const string UpgradeCardHotkeyObjectName = "Hotkey";
-        private const string StatusObjectName = "Status";
-        private const string StatusFormat = "Волна {0}/{1}    Ресурсы: {2}";
+        private const string UpgradeHintKey = "hunt.upgrade.hint";
+        private const string UpgradeDebugHintKey = "hunt.upgrade.debug_hint";
+        private const string StatusKey = "hunt.status";
+
+        private const string DecisionHintKey = "hunt.decision.hint";
+        private const string DecisionTitleKey = "hunt.decision.title";
+        private const string EscapeTitleKey = "hunt.escape.title";
+        private const string EscapeHintKey = "hunt.escape.hint";
+        private const string DecisionStayMessage = "[HuntUI] решение: остаться";
+        private const string DecisionExitMessage = "[HuntUI] решение: выйти";
+
+        // Отладочный старт с выбранной волны: есть только в редакторе и development-сборках.
+        private const string DebugWaveLabelKey = "hunt.debug.start";
+        private const string DebugWaveMessageFormat = "[HuntUI] отладочный старт: волна {0}";
+        private const string DebugWaveAvailableFormat =
+            "[HuntUI] отладочный старт: волна {0} из {1}, улучшений {2}, компонент={3}";
 
         private const int ScreenSortingOrder = 10;
-        private const float OverlayAlpha = 0.78f;
-        private const float TitleFontSize = 72f;
-        private const float SubtitleFontSize = 32f;
-        private const float ResourcesFontSize = 36f;
-        private const float ButtonFontSize = 34f;
-        private const float UpgradeTitleFontSize = 48f;
-        private const float UpgradeHintFontSize = 26f;
-        private const float UpgradeCardTitleFontSize = 34f;
-        private const float UpgradeCardDescriptionFontSize = 26f;
-        private const float UpgradeCardHotkeyFontSize = 30f;
-        private const float StatusFontSize = 30f;
-        private const float MatchWidthOrHeight = 0.5f;
-
-        private const float UpgradeCardWidth = 420f;
-        private const float UpgradeCardHeight = 380f;
-        private const float UpgradeCardGap = 40f;
-        private const float UpgradeCardOffsetY = -20f;
-        private const float StatusMargin = 24f;
-        private const float StatusWidth = 480f;
-        private const float StatusHeight = 40f;
-
-        /// <summary>Задержка после показа экрана, чтобы клик по фокусу окна не запускал охоту.</summary>
         private const float ConfirmGuardSeconds = 0.3f;
 
         private static readonly Vector2 ReferenceResolution = new Vector2(1920f, 1080f);
-        private static readonly Color OverlayColor = new Color(0.05f, 0.07f, 0.1f, OverlayAlpha);
-        private static readonly Color ButtonColor = new Color(0.36f, 0.56f, 0.95f, 1f);
-        private static readonly Color ButtonHoverColor = new Color(0.47f, 0.66f, 1f, 1f);
-        private static readonly Color UpgradeCardColor = new Color(0.13f, 0.18f, 0.28f, 0.98f);
-        private static readonly Color UpgradeCardHoverColor = new Color(0.2f, 0.28f, 0.42f, 1f);
+        private const float MatchWidthOrHeight = 0.5f;
 
+        private HuntScreenPrefabRegistry _registry;
         private GameObject _canvasObject;
         private GameObject _eventSystemObject;
         private GameObject _startPanel;
         private GameObject _resultPanel;
         private GameObject _upgradePanel;
-        private Text _resultTitle;
-        private Text _resultSubtitle;
-        private Text _resultResources;
-        private Text _upgradeHint;
+        private GameObject _decisionPanel;
+        private HuntStartScreenView _startView;
+        private HuntResultScreenView _resultView;
+        private HuntUpgradeScreenView _upgradeView;
+        private HuntDecisionScreenView _decisionView;
         private Text _statusText;
-        private Image _startButtonImage;
-        private Image _resultButtonImage;
-        private RectTransform _startButtonRect;
-        private RectTransform _resultButtonRect;
-        private readonly Image[] _upgradeCardImages = new Image[UpgradeRuleDefaults.ChoiceCount];
-        private readonly RectTransform[] _upgradeCardRects = new RectTransform[UpgradeRuleDefaults.ChoiceCount];
-        private readonly Text[] _upgradeCardTitles = new Text[UpgradeRuleDefaults.ChoiceCount];
-        private readonly Text[] _upgradeCardDescriptions = new Text[UpgradeRuleDefaults.ChoiceCount];
+        private bool _debugWaveLogged;
         private EntityQuery _huntQuery;
 
         private float _startShownAt;
         private float _resultShownAt;
         private float _upgradeShownAt;
+        private float _decisionShownAt;
         private bool _upgradePopulated;
-        private int _populatedWave = int.MinValue;
+        private int _populatedScreenWave = int.MinValue;
+        private string _populatedLanguage = string.Empty;
+        private HuntPhase _resultTitlePhase = (HuntPhase)(-1);
+        private string _resultTitleLanguage = string.Empty;
+        private LocalizedText _resultButtonLabel;
+        private string _resultButtonKey = string.Empty;
+        private LocalizedText _decisionTitle;
+        private HuntPhase _decisionTitlePhase = (HuntPhase)(-1);
+        private string _decisionTitleLanguage = string.Empty;
         private bool _diagnosticsLogged;
+        private bool _uiUnavailable;
+
+        /// <summary>Передаёт системе реестр prefab-ов экранов охоты.</summary>
+        public void Initialize(HuntScreenPrefabRegistry registry)
+        {
+            _registry = registry;
+        }
 
         protected override void OnCreate()
         {
             _huntQuery = GetEntityQuery(ComponentType.ReadWrite<HuntState>());
-            BuildUi();
         }
 
         protected override void OnDestroy()
         {
-            if (_canvasObject != null)
-            {
-                Object.Destroy(_canvasObject);
-            }
-
-            if (_eventSystemObject != null)
-            {
-                Object.Destroy(_eventSystemObject);
-            }
+            DestroyUi();
         }
 
         protected override void OnUpdate()
         {
+            // Мир ECS переживает смену сцены, поэтому UI охоты создаётся только в Gameplay.
+            if (SceneManager.GetActiveScene().name != SceneNames.Gameplay)
+            {
+                if (_canvasObject != null)
+                {
+                    DestroyUi();
+                }
+
+                _uiUnavailable = false;
+                return;
+            }
+
+            if (_uiUnavailable)
+            {
+                return;
+            }
+
+            if (_canvasObject == null)
+            {
+                BuildUi();
+            }
+
             if (_canvasObject == null)
             {
                 return;
@@ -154,15 +170,17 @@ namespace Hunter.Presentation.UI
             if (!SystemAPI.TryGetSingleton<HuntState>(out var hunt))
             {
                 // Пока bootstrap не создал HuntState, показываем стартовый экран.
-                SetPanelsVisible(true, false, false);
+                SetPanelsVisible(true, false, false, false);
                 return;
             }
 
             var showStart = hunt.Phase == HuntPhase.Preparing;
-            var showResult = hunt.Phase is HuntPhase.Victory or HuntPhase.Defeat or HuntPhase.Exited;
+            var showResult = hunt.Phase is HuntPhase.Victory or HuntPhase.Defeat
+                or HuntPhase.Exited or HuntPhase.Expelled;
             var showUpgrade = hunt.Phase == HuntPhase.UpgradeSelection;
+            var showDecision = hunt.Phase is HuntPhase.BetweenWaves or HuntPhase.EscapeConfirm;
 
-            SetPanelsVisible(showStart, showResult, showUpgrade);
+            SetPanelsVisible(showStart, showResult, showUpgrade, showDecision);
 
             if (showResult)
             {
@@ -174,15 +192,28 @@ namespace Hunter.Presentation.UI
                 UpdateUpgradePanel(hunt);
             }
 
+            if (showDecision)
+            {
+                UpdateDecisionPanel(hunt);
+            }
+
+            if (showStart)
+            {
+                UpdateDebugWaveLabel(hunt);
+            }
+
             UpdateStatus(hunt);
             HandleConfirmInput(showStart, showResult);
+            HandleDebugWaveInput(showStart);
             HandleUpgradeInput(showUpgrade);
+            HandleDecisionInput(showDecision);
         }
 
         /// <summary>
-        /// Обрабатывает экран напрямую через Input System по геометрии кнопки.
+        /// Обрабатывает экран напрямую через Input System по геометрии кнопок.
         /// uGUI-события продублированы, но клики не зависят от EventSystem:
         /// в этой сцене модуль ввода не доставляет pointer-события.
+        /// На итоговом экране одна кнопка: «В племя».
         /// </summary>
         private void HandleConfirmInput(bool showStart, bool showResult)
         {
@@ -191,11 +222,14 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var buttonRect = showResult ? _resultButtonRect : _startButtonRect;
-            var overButton = IsPointerOver(buttonRect);
+            var startButton = _startView != null ? _startView.StartButton : null;
+            var tribeButton = _resultView != null ? _resultView.TribeButton : null;
 
-            UpdateButtonTint(_startButtonImage, showStart, showStart && overButton);
-            UpdateButtonTint(_resultButtonImage, showResult, showResult && overButton);
+            var overStart = showStart && IsPointerOver(startButton);
+            var overTribe = showResult && IsPointerOver(tribeButton);
+
+            UpdateButtonTint(startButton, showStart, overStart);
+            UpdateButtonTint(tribeButton, showResult, overTribe);
 
             var shownAt = showResult ? _resultShownAt : _startShownAt;
             if (UnityEngine.Time.unscaledTime - shownAt < ConfirmGuardSeconds)
@@ -203,20 +237,19 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var clicked = overButton && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+            var clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
 
-            if (clicked)
+            if (clicked && overTribe)
             {
                 LogPointerDiagnostics();
-                if (showStart)
-                {
-                    RequestStart(isButton: true);
-                }
-                else
-                {
-                    RequestRestart(isButton: true);
-                }
+                RequestTribe();
+                return;
+            }
 
+            if (clicked && overStart)
+            {
+                LogPointerDiagnostics();
+                RequestStart(isButton: true);
                 return;
             }
 
@@ -231,7 +264,7 @@ namespace Hunter.Presentation.UI
             }
             else
             {
-                RequestRestart(isButton: false);
+                RequestTribe();
             }
         }
 
@@ -244,6 +277,12 @@ namespace Hunter.Presentation.UI
                    RectTransformUtility.RectangleContainsScreenPoint(rect, mouse.position.ReadValue(), null);
         }
 
+        /// <summary>Курсор внутри кнопки экрана; отсутствующая кнопка не перехватывает клик.</summary>
+        private static bool IsPointerOver(HuntButtonView button)
+        {
+            return button != null && IsPointerOver(button.Rect);
+        }
+
         /// <summary>Space и Enter подтверждают экран без мыши.</summary>
         private static bool IsKeyboardConfirmPressed()
         {
@@ -253,17 +292,17 @@ namespace Hunter.Presentation.UI
         }
 
         /// <summary>Подсветка кнопки без uGUI-событий: цвет меняется по положению курсора.</summary>
-        private static void UpdateButtonTint(Image image, bool visible, bool hovered)
+        private static void UpdateButtonTint(HuntButtonView button, bool visible, bool hovered)
         {
-            if (image == null)
+            if (button == null || button.Image == null)
             {
                 return;
             }
 
-            var color = visible && hovered ? ButtonHoverColor : ButtonColor;
-            if (image.color != color)
+            var color = visible && hovered ? button.HoverColor : button.NormalColor;
+            if (button.Image.color != color)
             {
-                image.color = color;
+                button.Image.color = color;
             }
         }
 
@@ -278,19 +317,25 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var hovered = -1;
-            for (var index = 0; index < _upgradeCardRects.Length; index++)
+            var cards = _upgradeView != null ? _upgradeView.Cards : null;
+            if (cards == null)
             {
-                if (IsPointerOver(_upgradeCardRects[index]))
+                return;
+            }
+
+            var hovered = -1;
+            for (var index = 0; index < cards.Length; index++)
+            {
+                if (cards[index] != null && IsPointerOver(cards[index].Rect))
                 {
                     hovered = index;
                     break;
                 }
             }
 
-            for (var index = 0; index < _upgradeCardImages.Length; index++)
+            for (var index = 0; index < cards.Length; index++)
             {
-                UpdateCardTint(_upgradeCardImages[index], index == hovered);
+                UpdateCardTint(cards[index], index == hovered);
             }
 
             if (UnityEngine.Time.unscaledTime - _upgradeShownAt < ConfirmGuardSeconds)
@@ -324,30 +369,93 @@ namespace Hunter.Presentation.UI
             }
         }
 
-        /// <summary>Подсветка карточки улучшения при наведении.</summary>
-        private static void UpdateCardTint(Image image, bool hovered)
+        /// <summary>
+        /// Выбор между «остаться» и «выйти»: клик по кнопке или Space/Enter для продолжения.
+        /// Esc обрабатывается InputBridge и тоже завершает охоту.
+        /// </summary>
+        private void HandleDecisionInput(bool showDecision)
         {
-            if (image == null)
+            if (!showDecision)
             {
                 return;
             }
 
-            var color = hovered ? UpgradeCardHoverColor : UpgradeCardColor;
-            if (image.color != color)
+            var stayButton = _decisionView != null ? _decisionView.StayButton : null;
+            var exitButton = _decisionView != null ? _decisionView.ExitButton : null;
+
+            var overStay = IsPointerOver(stayButton);
+            var overExit = IsPointerOver(exitButton);
+
+            UpdateButtonTint(stayButton, true, overStay);
+            UpdateButtonTint(exitButton, true, overExit);
+
+            if (UnityEngine.Time.unscaledTime - _decisionShownAt < ConfirmGuardSeconds)
             {
-                image.color = color;
+                return;
+            }
+
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                if (overStay)
+                {
+                    RequestContinue();
+                    return;
+                }
+
+                if (overExit)
+                {
+                    RequestExit();
+                }
+
+                return;
+            }
+
+            if (!IsKeyboardConfirmPressed())
+            {
+                return;
+            }
+
+            RequestContinue();
+        }
+
+        /// <summary>Подсветка карточки улучшения при наведении.</summary>
+        private static void UpdateCardTint(HuntUpgradeCardView card, bool hovered)
+        {
+            if (card == null || card.Background == null)
+            {
+                return;
+            }
+
+            var color = hovered ? card.HoverColor : card.NormalColor;
+            if (card.Background.color != color)
+            {
+                card.Background.color = color;
             }
         }
 
         /// <summary>Показывает выбранные варианты и номер будущей волны.</summary>
         private void UpdateUpgradePanel(HuntState hunt)
         {
-            if (_upgradeHint != null)
+            if (_upgradeView == null)
             {
-                _upgradeHint.text = string.Format(UpgradeHintFormat, hunt.PendingWaveNumber, hunt.TotalWaves);
+                return;
             }
 
-            if (_upgradePopulated && _populatedWave == hunt.PendingWaveNumber)
+            if (_upgradeView.Hint != null)
+            {
+                // При отладочном старте экранов несколько: показываем прогресс выбора
+                // и общее число улучшений за пропущенные волны.
+                _upgradeView.Hint.text = hunt.UpgradeScreensLeft > 0
+                    ? LocalizationService.Format(
+                        UpgradeDebugHintKey,
+                        hunt.UpgradeScreenWave,
+                        hunt.UpgradeScreenWave + hunt.UpgradeScreensLeft - 1)
+                    : LocalizationService.Format(UpgradeHintKey, hunt.PendingWaveNumber, hunt.TotalWaves);
+            }
+
+            if (_upgradePopulated &&
+                _populatedScreenWave == hunt.UpgradeScreenWave &&
+                string.Equals(_populatedLanguage, LocalizationService.Language))
             {
                 return;
             }
@@ -369,23 +477,273 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            for (var index = 0; index < _upgradeCardTitles.Length; index++)
+            var cards = _upgradeView.Cards;
+            if (cards == null)
             {
+                return;
+            }
+
+            for (var index = 0; index < cards.Length; index++)
+            {
+                var card = cards[index];
+                if (card == null)
+                {
+                    continue;
+                }
+
                 if (index < choices.Length)
                 {
                     var definition = UpgradeCatalog.Get(choices[index].Id);
-                    _upgradeCardTitles[index].text = definition.Title;
-                    _upgradeCardDescriptions[index].text = definition.Description;
+                    card.SetContent(
+                        LocalizationService.Get(definition.TitleKey),
+                        LocalizationService.Get(definition.DescriptionKey),
+                        index + 1);
                 }
                 else
                 {
-                    _upgradeCardTitles[index].text = string.Empty;
-                    _upgradeCardDescriptions[index].text = string.Empty;
+                    card.Clear();
                 }
             }
 
             _upgradePopulated = true;
-            _populatedWave = hunt.PendingWaveNumber;
+            _populatedScreenWave = hunt.UpgradeScreenWave;
+            _populatedLanguage = LocalizationService.Language;
+        }
+
+        /// <summary>
+        /// Показывает пройденную волну или предупреждение о побеге из боя.
+        /// </summary>
+        private void UpdateDecisionPanel(HuntState hunt)
+        {
+            if (_decisionView == null || _decisionView.Hint == null)
+            {
+                return;
+            }
+
+            var isEscape = hunt.Phase == HuntPhase.EscapeConfirm;
+            var value = isEscape
+                ? LocalizationService.Get(EscapeHintKey)
+                : LocalizationService.Format(DecisionHintKey, hunt.WaveNumber, hunt.TotalWaves);
+
+            if (_decisionView.Hint.text != value)
+            {
+                _decisionView.Hint.text = value;
+            }
+
+            UpdateDecisionTitle(isEscape);
+        }
+
+        /// <summary>
+        /// Заголовок экрана решения зависит от фазы: подтверждение побега или решение между волнами.
+        /// </summary>
+        private void UpdateDecisionTitle(bool isEscape)
+        {
+            var phase = isEscape ? HuntPhase.EscapeConfirm : HuntPhase.BetweenWaves;
+            if (_decisionTitlePhase == phase &&
+                string.Equals(_decisionTitleLanguage, LocalizationService.Language))
+            {
+                return;
+            }
+
+            if (_decisionTitle == null)
+            {
+                // Подпись могла остаться с ключом подтверждения побега: ищем оба ключа.
+                _decisionTitle = FindLocalizedText(_decisionPanel, DecisionTitleKey) ??
+                                 FindLocalizedText(_decisionPanel, EscapeTitleKey);
+                if (_decisionTitle == null)
+                {
+                    return;
+                }
+            }
+
+            _decisionTitlePhase = phase;
+            _decisionTitleLanguage = LocalizationService.Language;
+            _decisionTitle.SetKey(isEscape ? EscapeTitleKey : DecisionTitleKey);
+        }
+
+        /// <summary>Ищет подпись с указанным ключом перевода среди детей объекта.</summary>
+        private static LocalizedText FindLocalizedText(GameObject root, string key)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            var labels = root.GetComponentsInChildren<LocalizedText>(true);
+            for (var index = 0; index < labels.Length; index++)
+            {
+                if (labels[index] != null && labels[index].Key == key)
+                {
+                    return labels[index];
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Строка «Отладочный старт: волна N из M · улучшений: K».
+        /// Первая волна означает обычный старт с выбором улучшения.
+        /// </summary>
+        private void UpdateDebugWaveLabel(HuntState hunt)
+        {
+            if (!IsDebugWaveAvailable() ||
+                _startView == null ||
+                _startView.DebugWaveLabel == null ||
+                _huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var hasDebugWave = EntityManager.HasComponent<DebugStartWave>(huntEntity);
+            var wave = hasDebugWave
+                ? EntityManager.GetComponentData<DebugStartWave>(huntEntity).Wave
+                : HuntDefaults.FirstWaveNumber;
+            wave = Mathf.Clamp(wave, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
+
+            var value = LocalizationService.Format(DebugWaveLabelKey, wave, hunt.TotalWaves, wave - HuntDefaults.FirstWaveNumber);
+            if (_startView.DebugWaveLabel.text != value)
+            {
+                _startView.DebugWaveLabel.text = value;
+            }
+
+            // Состояние пишется один раз: по этой строке отладочный старт проверяется в development-сборке.
+            if (!_debugWaveLogged)
+            {
+                _debugWaveLogged = true;
+                Debug.Log(string.Format(
+                    DebugWaveAvailableFormat,
+                    wave,
+                    hunt.TotalWaves,
+                    wave - HuntDefaults.FirstWaveNumber,
+                    hasDebugWave));
+            }
+        }
+
+        /// <summary>Клик по кнопкам «−» и «+» меняет волну отладочного старта.</summary>
+        private void HandleDebugWaveInput(bool showStart)
+        {
+            if (!showStart ||
+                !IsDebugWaveAvailable() ||
+                _startView == null ||
+                _startView.DebugWaveMinus == null ||
+                _startView.DebugWavePlus == null)
+            {
+                return;
+            }
+
+            var overMinus = IsPointerOver(_startView.DebugWaveMinus);
+            var overPlus = IsPointerOver(_startView.DebugWavePlus);
+            UpdateButtonTint(_startView.DebugWaveMinus, true, overMinus);
+            UpdateButtonTint(_startView.DebugWavePlus, true, overPlus);
+
+            if (UnityEngine.Time.unscaledTime - _startShownAt < ConfirmGuardSeconds)
+            {
+                return;
+            }
+
+            if (Mouse.current == null || !Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            if (overMinus)
+            {
+                ChangeDebugWave(-1);
+            }
+            else if (overPlus)
+            {
+                ChangeDebugWave(1);
+            }
+        }
+
+        /// <summary>Отладочная строка и компонент DebugStartWave есть только в редакторе и development-сборке.</summary>
+        private static bool IsDebugWaveAvailable()
+        {
+            return Application.isEditor || Debug.isDebugBuild;
+        }
+
+        /// <summary>Записывает выбранную волну в компонент отладочного старта.</summary>
+        private void ChangeDebugWave(int delta)
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var hunt = EntityManager.GetComponentData<HuntState>(huntEntity);
+            var current = EntityManager.HasComponent<DebugStartWave>(huntEntity)
+                ? EntityManager.GetComponentData<DebugStartWave>(huntEntity).Wave
+                : HuntDefaults.FirstWaveNumber;
+
+            current = Mathf.Clamp(current, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
+            var next = Mathf.Clamp(current + delta, HuntDefaults.FirstWaveNumber, hunt.TotalWaves);
+
+            if (EntityManager.HasComponent<DebugStartWave>(huntEntity))
+            {
+                EntityManager.SetComponentData(huntEntity, new DebugStartWave { Wave = next });
+            }
+            else
+            {
+                EntityManager.AddComponentData(huntEntity, new DebugStartWave { Wave = next });
+            }
+
+            UpdateDebugWaveLabel(hunt);
+            Debug.Log(string.Format(DebugWaveMessageFormat, next));
+        }
+
+        /// <summary>Ставит в HuntState запрос на продолжение охоты. Применяет его HuntStateSystem.</summary>
+        private void RequestContinue()
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            if (state.Phase != HuntPhase.BetweenWaves && state.Phase != HuntPhase.EscapeConfirm)
+            {
+                return;
+            }
+
+            if (state.ContinueRequested)
+            {
+                return;
+            }
+
+            state.ContinueRequested = true;
+            EntityManager.SetComponentData(huntEntity, state);
+            Debug.Log(DecisionStayMessage);
+        }
+
+        /// <summary>Ставит в HuntState запрос на выход из охоты с экрана решения.</summary>
+        private void RequestExit()
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            if (state.Phase != HuntPhase.BetweenWaves && state.Phase != HuntPhase.EscapeConfirm)
+            {
+                return;
+            }
+
+            if (state.ExitRequested)
+            {
+                return;
+            }
+
+            state.ExitRequested = true;
+            EntityManager.SetComponentData(huntEntity, state);
+            Debug.Log(DecisionExitMessage);
         }
 
         /// <summary>Ставит в HuntState запрос на выбор улучшения. Применяет его HuntStateSystem.</summary>
@@ -415,7 +773,7 @@ namespace Hunter.Presentation.UI
                 var choices = EntityManager.GetBuffer<UpgradeChoices>(huntEntity, true);
                 if (index < choices.Length)
                 {
-                    title = UpgradeCatalog.Get(choices[index].Id).Title;
+                    title = LocalizationService.Get(UpgradeCatalog.Get(choices[index].Id).TitleKey);
                 }
             }
 
@@ -436,7 +794,8 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var visible = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.WaveActive or HuntPhase.WaveCleared;
+            var visible = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.BetweenWaves
+                or HuntPhase.EscapeConfirm or HuntPhase.WaveActive or HuntPhase.WaveCleared;
             if (_statusText.enabled != visible)
             {
                 _statusText.enabled = visible;
@@ -447,9 +806,16 @@ namespace Hunter.Presentation.UI
                 return;
             }
 
-            var wave = hunt.Phase == HuntPhase.UpgradeSelection ? hunt.PendingWaveNumber : hunt.WaveNumber;
-            var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            var value = string.Format(StatusFormat, wave, hunt.TotalWaves, resources);
+            var wave = hunt.Phase is HuntPhase.UpgradeSelection or HuntPhase.BetweenWaves
+                ? hunt.PendingWaveNumber
+                : hunt.WaveNumber;
+            var wallet = SystemAPI.TryGetSingleton<ResourceWallet>(out var collected) ? collected : default;
+            var value = LocalizationService.Format(
+                StatusKey,
+                wave,
+                hunt.TotalWaves,
+                wallet.Value,
+                wallet.RelicValue);
 
             if (_statusText.text != value)
             {
@@ -534,20 +900,20 @@ namespace Hunter.Presentation.UI
         /// <summary>Возвращает RectTransform кнопки активного экрана.</summary>
         private RectTransform GetVisibleButtonRect()
         {
-            var panel = _startPanel != null && _startPanel.activeSelf
-                ? _startPanel
-                : _resultPanel != null && _resultPanel.activeSelf ? _resultPanel : null;
-
-            if (panel == null)
+            if (_startPanel != null && _startPanel.activeSelf && _startView != null && _startView.StartButton != null)
             {
-                return null;
+                return _startView.StartButton.Rect;
             }
 
-            var button = panel.GetComponentInChildren<Button>();
-            return button != null ? button.transform as RectTransform : null;
+            if (_resultPanel != null && _resultPanel.activeSelf && _resultView != null && _resultView.TribeButton != null)
+            {
+                return _resultView.TribeButton.Rect;
+            }
+
+            return null;
         }
 
-        private void SetPanelsVisible(bool showStart, bool showResult, bool showUpgrade)
+        private void SetPanelsVisible(bool showStart, bool showResult, bool showUpgrade, bool showDecision)
         {
             if (_startPanel != null && _startPanel.activeSelf != showStart)
             {
@@ -574,38 +940,151 @@ namespace Hunter.Presentation.UI
                 {
                     _upgradeShownAt = UnityEngine.Time.unscaledTime;
                     _upgradePopulated = false;
-                    _populatedWave = int.MinValue;
+                    _populatedScreenWave = int.MinValue;
+                }
+            }
+
+            if (_decisionPanel != null && _decisionPanel.activeSelf != showDecision)
+            {
+                _decisionPanel.SetActive(showDecision);
+                if (showDecision)
+                {
+                    _decisionShownAt = UnityEngine.Time.unscaledTime;
                 }
             }
         }
 
         private void UpdateResult(HuntState hunt)
         {
-            if (_resultTitle != null)
-            {
-                _resultTitle.text = hunt.Phase switch
-                {
-                    HuntPhase.Victory => VictoryTitle,
-                    HuntPhase.Defeat => DefeatTitle,
-                    _ => ExitTitle
-                };
-            }
-
-            if (_resultSubtitle != null)
-            {
-                // При поражении текущая волна не пройдена, в остальных фазах WaveNumber уже засчитан.
-                var completedWaves = hunt.Phase == HuntPhase.Defeat ? hunt.WaveNumber - 1 : hunt.WaveNumber;
-                completedWaves = Mathf.Clamp(completedWaves, 0, hunt.TotalWaves);
-                _resultSubtitle.text = string.Format(ResultWavesFormat, completedWaves, hunt.TotalWaves);
-            }
-
-            if (_resultResources == null)
+            if (_resultView == null)
             {
                 return;
             }
 
-            var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet.Value : 0;
-            _resultResources.text = string.Format(ResultResourcesFormat, resources);
+            var expelled = hunt.Phase == HuntPhase.Expelled;
+            UpdateResultTitle(hunt, expelled);
+            UpdateResultSubtitle(hunt, expelled);
+            UpdateResultResources(hunt, expelled);
+            UpdateResultButtonLabel(expelled);
+        }
+
+        /// <summary>Заголовок итога зависит от фазы и языка; верхний регистр не пересчитываем каждый кадр.</summary>
+        private void UpdateResultTitle(HuntState hunt, bool expelled)
+        {
+            if (_resultView.Title == null)
+            {
+                return;
+            }
+
+            if (_resultTitlePhase == hunt.Phase &&
+                string.Equals(_resultTitleLanguage, LocalizationService.Language))
+            {
+                return;
+            }
+
+            _resultTitlePhase = hunt.Phase;
+            _resultTitleLanguage = LocalizationService.Language;
+
+            // Заголовок итога набран прописными в обоих языках.
+            var titleKey = hunt.Phase switch
+            {
+                HuntPhase.Victory => VictoryTitleKey,
+                HuntPhase.Defeat => DefeatTitleKey,
+                HuntPhase.Expelled => ExpelledTitleKey,
+                _ => ExitTitleKey
+            };
+            _resultView.Title.text = LocalizationService.Get(titleKey).ToUpperInvariant();
+        }
+
+        /// <summary>
+        /// Волны, добыча и последствия: изгнание, новый или уже сработавший «Позор племени».
+        /// </summary>
+        private void UpdateResultSubtitle(HuntState hunt, bool expelled)
+        {
+            if (_resultView.Subtitle == null)
+            {
+                return;
+            }
+
+            // При поражении и побеге из боя текущая волна не пройдена.
+            var fled = hunt.FledDuringWave || expelled;
+            var completedWaves = hunt.Phase == HuntPhase.Defeat || fled
+                ? hunt.WaveNumber - 1
+                : hunt.WaveNumber;
+            completedWaves = Mathf.Clamp(completedWaves, 0, hunt.TotalWaves);
+
+            var waves = LocalizationService.Format(ResultWavesKey, completedWaves, hunt.TotalWaves);
+            string value;
+            if (expelled)
+            {
+                value = LocalizationService.Get(ExpelledHintKey) + "\n" + waves;
+            }
+            else if (hunt.FledDuringWave)
+            {
+                value = waves + "\n" + LocalizationService.Get(ShameNextKey);
+            }
+            else if (hunt.ShameApplied)
+            {
+                value = waves + "\n" + LocalizationService.Get(ShameAppliedKey);
+            }
+            else
+            {
+                value = waves;
+            }
+
+            if (_resultView.Subtitle.text != value)
+            {
+                _resultView.Subtitle.text = value;
+            }
+        }
+
+        /// <summary>После изгнания ресурсы не начисляются, поэтому строка добычи пустая.</summary>
+        private void UpdateResultResources(HuntState hunt, bool expelled)
+        {
+            if (_resultView.Resources == null)
+            {
+                return;
+            }
+
+            var value = string.Empty;
+            if (!expelled)
+            {
+                var resources = SystemAPI.TryGetSingleton<ResourceWallet>(out var wallet) ? wallet : default;
+                value = LocalizationService.Format(ResultResourcesKey, resources.Value, resources.RelicValue);
+            }
+
+            if (_resultView.Resources.text != value)
+            {
+                _resultView.Resources.text = value;
+            }
+        }
+
+        /// <summary>После изгнания кнопка ведёт в главное меню, в остальных случаях — в Племя.</summary>
+        private void UpdateResultButtonLabel(bool expelled)
+        {
+            var key = expelled ? ResultMenuKey : ResultTribeKey;
+            if (_resultButtonKey == key && _resultButtonLabel != null)
+            {
+                return;
+            }
+
+            if (_resultButtonLabel == null && _resultView.TribeButton != null)
+            {
+                _resultButtonLabel = FindLocalizedText(_resultView.TribeButton.gameObject, ResultTribeKey) ??
+                                     _resultView.TribeButton.GetComponentInChildren<LocalizedText>(true);
+                if (_resultButtonLabel == null)
+                {
+                    return;
+                }
+            }
+
+            if (_resultButtonLabel == null)
+            {
+                return;
+            }
+
+            _resultButtonKey = key;
+            _resultButtonLabel.SetKey(key);
         }
 
         /// <summary>Обработчик кнопки стартового экрана.</summary>
@@ -614,24 +1093,57 @@ namespace Hunter.Presentation.UI
             RequestStart(isButton: true);
         }
 
-        /// <summary>Обработчик кнопки итогового экрана.</summary>
-        private void OnRestartButtonClicked()
+        /// <summary>Обработчик кнопки «В племя» на итоговом экране.</summary>
+        private void OnTribeButtonClicked()
         {
-            RequestRestart(isButton: true);
+            RequestTribe();
+        }
+
+        /// <summary>
+        /// Ставит запрос перехода в Племя. Сцену загружает HuntSceneFlow,
+        /// потому что ECS-система не должна менять сцену напрямую.
+        /// </summary>
+        private void RequestTribe()
+        {
+            if (_huntQuery.IsEmptyIgnoreFilter)
+            {
+                return;
+            }
+
+            var huntEntity = _huntQuery.GetSingletonEntity();
+            var state = EntityManager.GetComponentData<HuntState>(huntEntity);
+
+            // Изгнанного охотника племя не принимает: возвращаемся в главное меню.
+            if (state.Phase == HuntPhase.Expelled)
+            {
+                if (state.MenuRequested)
+                {
+                    return;
+                }
+
+                state.MenuRequested = true;
+                EntityManager.SetComponentData(huntEntity, state);
+                Debug.Log(MenuButtonMessage);
+                return;
+            }
+
+            if (state.TribeRequested)
+            {
+                return;
+            }
+
+            state.TribeRequested = true;
+            EntityManager.SetComponentData(huntEntity, state);
+            Debug.Log(TribeButtonMessage);
         }
 
         private void RequestStart(bool isButton)
         {
-            SetRequest(isStart: true, isButton: isButton);
+            SetRequest(isButton);
         }
 
-        private void RequestRestart(bool isButton)
-        {
-            SetRequest(isStart: false, isButton: isButton);
-        }
-
-        /// <summary>Ставит request-флаг в HuntState, не меняя остальные поля.</summary>
-        private void SetRequest(bool isStart, bool isButton)
+        /// <summary>Ставит request-флаг старта в HuntState, не меняя остальные поля.</summary>
+        private void SetRequest(bool isButton)
         {
             if (_huntQuery.IsEmptyIgnoreFilter)
             {
@@ -642,30 +1154,60 @@ namespace Hunter.Presentation.UI
             var state = EntityManager.GetComponentData<HuntState>(huntEntity);
 
             // Кнопка и прямой опрос ввода могут сработать в одном кадре: запрос ставим один раз.
-            if (isStart ? state.StartRequested : state.RestartRequested)
+            if (state.StartRequested)
             {
                 return;
             }
 
-            if (isStart)
-            {
-                state.StartRequested = true;
-            }
-            else
-            {
-                state.RestartRequested = true;
-            }
-
+            state.StartRequested = true;
             EntityManager.SetComponentData(huntEntity, state);
 
-            Debug.Log(isStart
-                ? (isButton ? StartButtonMessage : StartInputMessage)
-                : (isButton ? RestartButtonMessage : RestartInputMessage));
+            Debug.Log(isButton ? StartButtonMessage : StartInputMessage);
+        }
+
+        /// <summary>
+        /// Уничтожает созданный UI и сбрасывает ссылки.
+        /// Нужен при выходе в главное меню: ECS-мир остаётся, а канвас сцены Gameplay исчезает.
+        /// </summary>
+        private void DestroyUi()
+        {
+            if (_canvasObject != null)
+            {
+                Object.Destroy(_canvasObject);
+            }
+
+            if (_eventSystemObject != null)
+            {
+                Object.Destroy(_eventSystemObject);
+            }
+
+            _canvasObject = null;
+            _eventSystemObject = null;
+            _startPanel = null;
+            _resultPanel = null;
+            _upgradePanel = null;
+            _decisionPanel = null;
+            _startView = null;
+            _resultView = null;
+            _upgradeView = null;
+            _decisionView = null;
+            _statusText = null;
         }
 
         private void BuildUi()
         {
-            var font = LoadFont();
+            if (_registry == null)
+            {
+                Debug.LogError(MissingRegistryMessage);
+                _uiUnavailable = true;
+                return;
+            }
+
+            // Новая сцена — новая диагностика: прошлые флаги относятся к уничтоженному UI.
+            _diagnosticsLogged = false;
+            _debugWaveLogged = false;
+            _upgradePopulated = false;
+            _populatedScreenWave = int.MinValue;
 
             _canvasObject = new GameObject(CanvasObjectName, typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             var canvas = _canvasObject.GetComponent<Canvas>();
@@ -679,256 +1221,111 @@ namespace Hunter.Presentation.UI
 
             EnsureEventSystem();
 
-            _startPanel = CreatePanel(
-                StartPanelName,
-                font,
-                StartTitle,
-                StartHint,
-                StartButtonLabel,
-                out _,
-                out _,
-                out _,
-                out _);
+            _startPanel = InstantiateScreen(_registry.StartScreen, StartScreenLabel);
+            _resultPanel = InstantiateScreen(_registry.ResultScreen, ResultScreenLabel);
+            _upgradePanel = InstantiateScreen(_registry.UpgradeScreen, UpgradeScreenLabel);
+            _decisionPanel = InstantiateScreen(_registry.DecisionScreen, DecisionScreenLabel);
+            _statusText = InstantiateStatus(_registry.Status);
 
-            _startPanel.GetComponentInChildren<Button>().onClick.AddListener(OnStartButtonClicked);
-            BindButton(_startPanel, out _startButtonImage, out _startButtonRect);
+            _startView = BindView<HuntStartScreenView>(_startPanel);
+            _resultView = BindView<HuntResultScreenView>(_resultPanel);
+            _upgradeView = BindView<HuntUpgradeScreenView>(_upgradePanel);
+            _decisionView = BindView<HuntDecisionScreenView>(_decisionPanel);
 
-            _resultPanel = CreatePanel(
-                ResultPanelName,
-                font,
-                string.Empty,
-                string.Empty,
-                RestartButtonLabel,
-                out _resultTitle,
-                out _resultSubtitle,
-                out _resultResources,
-                out _);
+            BindButtons();
 
-            _resultPanel.GetComponentInChildren<Button>().onClick.AddListener(OnRestartButtonClicked);
-            BindButton(_resultPanel, out _resultButtonImage, out _resultButtonRect);
+            if (_startPanel != null)
+            {
+                _startPanel.SetActive(true);
+            }
 
-            _upgradePanel = BuildUpgradePanel(font);
-            _upgradePanel.SetActive(false);
-            _statusText = CreateStatusText(font);
+            if (_resultPanel != null)
+            {
+                _resultPanel.SetActive(false);
+            }
 
-            _startPanel.SetActive(true);
-            _resultPanel.SetActive(false);
+            if (_upgradePanel != null)
+            {
+                _upgradePanel.SetActive(false);
+            }
+
+            if (_decisionPanel != null)
+            {
+                _decisionPanel.SetActive(false);
+            }
+
+            // Отладочная строка лежит в prefab-е, но в релизной сборке не нужна.
+            if (_startView != null && _startView.DebugWaveRow != null)
+            {
+                _startView.DebugWaveRow.SetActive(IsDebugWaveAvailable());
+            }
+
             _startShownAt = UnityEngine.Time.unscaledTime;
         }
 
-        /// <summary>Собирает панель выбора улучшения с тремя карточками.</summary>
-        private GameObject BuildUpgradePanel(Font font)
+        /// <summary>Создаёт экран из prefab-а и возвращает его корневой объект.</summary>
+        private GameObject InstantiateScreen(GameObject prefab, string label)
         {
-            var panelRect = CreateRect(UpgradePanelName, _canvasObject.transform);
-            Stretch(panelRect);
-
-            var background = panelRect.gameObject.AddComponent<Image>();
-            background.color = OverlayColor;
-
-            CreateText(
-                UpgradeTitleObjectName,
-                panelRect,
-                font,
-                UpgradeTitle,
-                UpgradeTitleFontSize,
-                new Vector2(0.1f, 0.8f),
-                new Vector2(0.9f, 0.92f));
-
-            _upgradeHint = CreateText(
-                UpgradeHintObjectName,
-                panelRect,
-                font,
-                string.Empty,
-                UpgradeHintFontSize,
-                new Vector2(0.1f, 0.72f),
-                new Vector2(0.9f, 0.8f));
-
-            for (var index = 0; index < UpgradeRuleDefaults.ChoiceCount; index++)
+            if (prefab == null)
             {
-                BuildUpgradeCard(font, panelRect, index);
+                Debug.LogError(string.Format(MissingScreenPrefabFormat, label));
+                return null;
             }
 
-            return panelRect.gameObject;
+            return Object.Instantiate(prefab, _canvasObject.transform, false);
         }
 
-        /// <summary>Создаёт одну карточку улучшения и кеширует её части для кликов и подсветки.</summary>
-        private void BuildUpgradeCard(Font font, RectTransform parent, int index)
+        /// <summary>Создаёт статусную строку и возвращает её текст.</summary>
+        private Text InstantiateStatus(GameObject prefab)
         {
-            var cardRect = CreateRect(UpgradeCardNamePrefix + (index + 1), parent);
-            cardRect.anchorMin = new Vector2(0.5f, 0.5f);
-            cardRect.anchorMax = new Vector2(0.5f, 0.5f);
-            cardRect.pivot = new Vector2(0.5f, 0.5f);
-            cardRect.sizeDelta = new Vector2(UpgradeCardWidth, UpgradeCardHeight);
-
-            var offset = (index - (UpgradeRuleDefaults.ChoiceCount - 1) * 0.5f) *
-                         (UpgradeCardWidth + UpgradeCardGap);
-            cardRect.anchoredPosition = new Vector2(offset, UpgradeCardOffsetY);
-
-            var image = cardRect.gameObject.AddComponent<Image>();
-            image.color = UpgradeCardColor;
-
-            _upgradeCardRects[index] = cardRect;
-            _upgradeCardImages[index] = image;
-
-            _upgradeCardTitles[index] = CreateText(
-                UpgradeCardTitleObjectName,
-                cardRect,
-                font,
-                string.Empty,
-                UpgradeCardTitleFontSize,
-                new Vector2(0.06f, 0.68f),
-                new Vector2(0.94f, 0.93f));
-
-            _upgradeCardDescriptions[index] = CreateText(
-                UpgradeCardDescriptionObjectName,
-                cardRect,
-                font,
-                string.Empty,
-                UpgradeCardDescriptionFontSize,
-                new Vector2(0.08f, 0.22f),
-                new Vector2(0.92f, 0.68f));
-
-            CreateText(
-                UpgradeCardHotkeyObjectName,
-                cardRect,
-                font,
-                (index + 1).ToString(),
-                UpgradeCardHotkeyFontSize,
-                new Vector2(0.42f, 0.04f),
-                new Vector2(0.58f, 0.16f));
-        }
-
-        /// <summary>Создаёт строку статуса в правом верхнем углу; видимостью управляет UpdateStatus.</summary>
-        private Text CreateStatusText(Font font)
-        {
-            var rect = CreateRect(StatusObjectName, _canvasObject.transform);
-            rect.anchorMin = Vector2.one;
-            rect.anchorMax = Vector2.one;
-            rect.pivot = Vector2.one;
-            rect.anchoredPosition = new Vector2(-StatusMargin, -StatusMargin);
-            rect.sizeDelta = new Vector2(StatusWidth, StatusHeight);
-
-            var text = rect.gameObject.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = Mathf.RoundToInt(StatusFontSize);
-            text.text = string.Empty;
-            text.alignment = TextAnchor.MiddleRight;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            text.enabled = false;
-            return text;
-        }
-
-        /// <summary>Кеширует картинку и прямоугольник кнопки панели для подсветки и попадания клика.</summary>
-        private static void BindButton(GameObject panel, out Image image, out RectTransform rect)
-        {
-            var button = panel != null ? panel.GetComponentInChildren<Button>() : null;
-            rect = button != null ? button.transform as RectTransform : null;
-            image = button != null ? button.targetGraphic as Image : null;
-
-            if (image == null && button != null)
+            if (prefab == null)
             {
-                image = button.GetComponent<Image>();
-            }
-        }
-
-        /// <summary>Собирает полноэкранную панель: заголовок, подпись, строка ресурсов и кнопка.</summary>
-        private GameObject CreatePanel(
-            string name,
-            Font font,
-            string title,
-            string subtitle,
-            string buttonLabel,
-            out Text titleText,
-            out Text subtitleText,
-            out Text resourcesText,
-            out Text buttonText)
-        {
-            var panelRect = CreateRect(name, _canvasObject.transform);
-            Stretch(panelRect);
-
-            var background = panelRect.gameObject.AddComponent<Image>();
-            background.color = OverlayColor;
-
-            titleText = CreateText("Title", panelRect, font, title, TitleFontSize, new Vector2(0.1f, 0.62f), new Vector2(0.9f, 0.82f));
-            subtitleText = CreateText("Subtitle", panelRect, font, subtitle, SubtitleFontSize, new Vector2(0.1f, 0.5f), new Vector2(0.9f, 0.62f));
-            resourcesText = CreateText("Resources", panelRect, font, string.Empty, ResourcesFontSize, new Vector2(0.1f, 0.4f), new Vector2(0.9f, 0.5f));
-
-            var buttonRect = CreateRect("Button", panelRect);
-            buttonRect.anchorMin = new Vector2(0.35f, 0.18f);
-            buttonRect.anchorMax = new Vector2(0.65f, 0.3f);
-            buttonRect.offsetMin = Vector2.zero;
-            buttonRect.offsetMax = Vector2.zero;
-
-            var buttonImage = buttonRect.gameObject.AddComponent<Image>();
-            buttonImage.color = ButtonColor;
-
-            var button = buttonRect.gameObject.AddComponent<Button>();
-            button.targetGraphic = buttonImage;
-
-            buttonText = CreateText("Label", buttonRect, font, buttonLabel, ButtonFontSize, Vector2.zero, Vector2.one);
-
-            return panelRect.gameObject;
-        }
-
-        private static Text CreateText(
-            string name,
-            RectTransform parent,
-            Font font,
-            string value,
-            float fontSize,
-            Vector2 anchorMin,
-            Vector2 anchorMax)
-        {
-            var rect = CreateRect(name, parent);
-            rect.anchorMin = anchorMin;
-            rect.anchorMax = anchorMax;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-
-            var text = rect.gameObject.AddComponent<Text>();
-            text.font = font;
-            text.fontSize = Mathf.RoundToInt(fontSize);
-            text.text = value;
-            text.alignment = TextAnchor.MiddleCenter;
-            text.horizontalOverflow = HorizontalWrapMode.Wrap;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            return text;
-        }
-
-        private static RectTransform CreateRect(string name, Transform parent)
-        {
-            var gameObject = new GameObject(name, typeof(RectTransform));
-            var rect = gameObject.GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            return rect;
-        }
-
-        private static void Stretch(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        private static Font LoadFont()
-        {
-            var font = Resources.GetBuiltinResource<Font>(FontResourceName);
-            if (font != null)
-            {
-                return font;
+                Debug.LogError(string.Format(MissingScreenPrefabFormat, StatusScreenLabel));
+                return null;
             }
 
-            font = Resources.GetBuiltinResource<Font>(FallbackFontResourceName);
-            if (font == null)
+            var instance = Object.Instantiate(prefab, _canvasObject.transform, false);
+            var view = instance.GetComponent<HuntStatusView>();
+            if (view == null)
             {
-                Debug.LogError(MissingFontMessage);
+                Debug.LogError(string.Format(MissingViewComponentFormat, instance.name, nameof(HuntStatusView)));
+                return null;
             }
 
-            return font;
+            return view.Text;
+        }
+
+        /// <summary>Берёт компонент представления с корня экрана.</summary>
+        private static T BindView<T>(GameObject panel) where T : Component
+        {
+            if (panel == null)
+            {
+                return null;
+            }
+
+            var view = panel.GetComponent<T>();
+            if (view == null)
+            {
+                Debug.LogError(string.Format(MissingViewComponentFormat, panel.name, typeof(T).Name));
+            }
+
+            return view;
+        }
+
+        /// <summary>Подписывает кнопки prefab-ов на обработчики экранов.</summary>
+        private void BindButtons()
+        {
+            var startButton = _startView != null ? _startView.StartButton : null;
+            if (startButton != null && startButton.Button != null)
+            {
+                startButton.Button.onClick.AddListener(OnStartButtonClicked);
+            }
+
+            var tribeButton = _resultView != null ? _resultView.TribeButton : null;
+            if (tribeButton != null && tribeButton.Button != null)
+            {
+                tribeButton.Button.onClick.AddListener(OnTribeButtonClicked);
+            }
         }
 
         /// <summary>

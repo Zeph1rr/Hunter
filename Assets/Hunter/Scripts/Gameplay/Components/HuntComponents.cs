@@ -28,6 +28,19 @@ namespace Hunter.Gameplay.Components
         /// <summary>Номер волны, которая начнётся после выбора улучшения.</summary>
         public int PendingWaveNumber;
 
+        /// <summary>
+        /// Номер волны, по которому сгенерированы карточки текущего экрана.
+        /// В обычной охоте совпадает с PendingWaveNumber, а при отладочном старте
+        /// перебирает пропущенные волны, чтобы наборы карточек не повторялись.
+        /// </summary>
+        public int UpgradeScreenWave;
+
+        /// <summary>
+        /// Сколько экранов выбора улучшения осталось, включая текущий.
+        /// Больше нуля только при отладочном старте: по экрану за каждую пропущенную волну.
+        /// </summary>
+        public int UpgradeScreensLeft;
+
         /// <summary>Набор вариантов улучшения ещё нужно сгенерировать.</summary>
         public bool UpgradeGenerationPending;
 
@@ -45,6 +58,30 @@ namespace Hunter.Gameplay.Components
 
         /// <summary>Запрос выхода между волнами по Esc.</summary>
         public bool ExitRequested;
+
+        /// <summary>
+        /// Запрос «остаться в охоте» с экрана решения между волнами
+        /// или с подтверждения побега во время волны.
+        /// </summary>
+        public bool ContinueRequested;
+
+        /// <summary>Игрок покинул бой во время волны: результат даёт «Позор племени».</summary>
+        public bool FledDuringWave;
+
+        /// <summary>Добыча текущей охоты урезана дебаффом «Позор племени».</summary>
+        public bool ShameApplied;
+
+        /// <summary>
+        /// Запрос перехода в Племя с итогового экрана.
+        /// Сцену загружает HuntSceneFlow: ECS-система не меняет сцены.
+        /// </summary>
+        public bool TribeRequested;
+
+        /// <summary>
+        /// Запрос перехода в главное меню после изгнания из племени.
+        /// Сцену загружает HuntSceneFlow.
+        /// </summary>
+        public bool MenuRequested;
     }
 
     /// <summary>Счётчики текущей волны.</summary>

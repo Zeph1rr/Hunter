@@ -1,7 +1,9 @@
 using System;
 using Hunter.Core;
+using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Hunter.Gameplay.Systems;
+using Unity.Collections;
 using Unity.Core;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -18,6 +20,7 @@ namespace Hunter.Tests.PlayMode
     public sealed class HunterTestWorld : IDisposable
     {
         private const string WorldName = "HunterTests";
+        private const string RunProgressName = "Тест";
         private const float FrameTime = 1f / 60f;
 
         /// <summary>
@@ -68,6 +71,9 @@ namespace Hunter.Tests.PlayMode
 
             DamageRequestsEntity = entityManager.CreateEntity(typeof(DamageRequests));
 
+            // Парный буфер к GameplayBootstrap: боевые системы складывают сюда события ударов.
+            MeleeEffectsEntity = entityManager.CreateEntity(typeof(MeleeAttackEffects));
+
             WalletEntity = entityManager.CreateEntity(typeof(ResourceWallet));
             entityManager.SetComponentData(WalletEntity, new ResourceWallet { Value = 0 });
 
@@ -96,6 +102,8 @@ namespace Hunter.Tests.PlayMode
 
         public Entity DamageRequestsEntity { get; }
 
+        public Entity MeleeEffectsEntity { get; }
+
         public EnemyCatalog Catalog { get; }
 
         /// <summary>Сдвигает время мира и обновляет системы заданное число кадров.</summary>
@@ -118,11 +126,16 @@ namespace Hunter.Tests.PlayMode
             hunt.PhaseTimer = phaseTimer;
             hunt.WaveGenerationPending = false;
             hunt.UpgradeGenerationPending = false;
+            hunt.UpgradeScreenWave = waveNumber;
+            hunt.UpgradeScreensLeft = 0;
             hunt.UpgradeChoiceRequested = false;
             hunt.SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex;
             hunt.StartRequested = false;
             hunt.RestartRequested = false;
             hunt.ExitRequested = false;
+            hunt.ContinueRequested = false;
+            hunt.FledDuringWave = false;
+            hunt.ShameApplied = false;
             EntityManager.SetComponentData(HuntEntity, hunt);
 
             var wave = EntityManager.GetComponentData<HuntWaveState>(HuntEntity);
@@ -157,6 +170,29 @@ namespace Hunter.Tests.PlayMode
             EntityManager.SetComponentData(HuntEntity, hunt);
         }
 
+        public void SetContinueRequested(bool requested)
+        {
+            var hunt = GetHunt();
+            hunt.ContinueRequested = requested;
+            EntityManager.SetComponentData(HuntEntity, hunt);
+        }
+
+        /// <summary>Выбирает карточку улучшения и просит систему применить выбор.</summary>
+        public void SetUpgradeChoice(int index)
+        {
+            var hunt = GetHunt();
+            hunt.SelectedUpgradeIndex = index;
+            hunt.UpgradeChoiceRequested = true;
+            EntityManager.SetComponentData(HuntEntity, hunt);
+        }
+
+        public void SetExitRequested(bool requested)
+        {
+            var hunt = GetHunt();
+            hunt.ExitRequested = requested;
+            EntityManager.SetComponentData(HuntEntity, hunt);
+        }
+
         public int GetWallet()
         {
             return EntityManager.GetComponentData<ResourceWallet>(WalletEntity).Value;
@@ -165,6 +201,16 @@ namespace Hunter.Tests.PlayMode
         public void SetWallet(int value)
         {
             EntityManager.SetComponentData(WalletEntity, new ResourceWallet { Value = value });
+        }
+
+        /// <summary>Заполняет кошелёк охоты обоими ресурсами: Припасами и Реликвиями.</summary>
+        public void SetWallet(int value, int relicValue)
+        {
+            EntityManager.SetComponentData(WalletEntity, new ResourceWallet
+            {
+                Value = value,
+                RelicValue = relicValue
+            });
         }
 
         public void SetPlayerPosition(float2 position)
@@ -231,6 +277,45 @@ namespace Hunter.Tests.PlayMode
             return count;
         }
 
+        /// <summary>
+        /// Создаёт сущность прогресса забега: без неё охота не переносит добычу
+        /// и не может выдать «Позор племени» или изгнание.
+        /// </summary>
+        public Entity CreateRunProgress(int huntNumber = RunRules.FirstHuntNumber, bool shameActive = false)
+        {
+            var entity = EntityManager.CreateEntity(
+                typeof(RunProgress),
+                typeof(RunStatistics),
+                typeof(RunQuest),
+                typeof(RunCampfire));
+
+            EntityManager.SetComponentData(entity, new RunProgress
+            {
+                CharacterName = new FixedString32Bytes(RunProgressName),
+                SlotIndex = 0,
+                HuntNumber = huntNumber,
+                ShameActive = shameActive
+            });
+            EntityManager.SetComponentData(entity, new RunStatistics());
+            EntityManager.SetComponentData(entity, new RunQuest
+            {
+                ActiveQuestIndex = TribeQuestRules.FirstQuestIndex
+            });
+            EntityManager.SetComponentData(entity, new RunCampfire
+            {
+                EventIndex = CampfireEventRules.NoEventIndex,
+                BuffId = CampfireBuffId.None
+            });
+
+            return entity;
+        }
+
+        /// <summary>Текущее состояние прогресса забега.</summary>
+        public RunProgress GetRunProgress(Entity runEntity)
+        {
+            return EntityManager.GetComponentData<RunProgress>(runEntity);
+        }
+
         public void Dispose()
         {
             if (World.IsCreated)
@@ -257,12 +342,15 @@ namespace Hunter.Tests.PlayMode
                 WaveGenerationPending = false,
                 UpgradeSeed = HuntDefaults.DefaultRandomSeed,
                 PendingWaveNumber = 0,
+                UpgradeScreenWave = 0,
+                UpgradeScreensLeft = 0,
                 UpgradeGenerationPending = false,
                 SelectedUpgradeIndex = UpgradeRuleDefaults.InvalidChoiceIndex,
                 UpgradeChoiceRequested = false,
                 StartRequested = false,
                 RestartRequested = false,
-                ExitRequested = false
+                ExitRequested = false,
+                ContinueRequested = false
             };
         }
 

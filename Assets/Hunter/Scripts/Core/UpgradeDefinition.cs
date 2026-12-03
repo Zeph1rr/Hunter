@@ -4,15 +4,15 @@ using UnityEngine;
 namespace Hunter.Core
 {
     /// <summary>
-    /// Текстовая карточка улучшения: название и краткое описание для экрана выбора.
-    /// Числовые эффекты задаёт UpgradeEffects, поэтому описание хранится рядом с ним.
+    /// Карточка улучшения: ключи названия и краткого описания для экрана выбора.
+    /// Тексты живут в Resources/translations.json, числовые эффекты задаёт UpgradeEffects.
     /// </summary>
     [Serializable]
     public sealed class UpgradeDefinition
     {
         [SerializeField] private UpgradeId _id;
-        [SerializeField] private string _title;
-        [SerializeField] private string _description;
+        [SerializeField] private string _titleKey;
+        [SerializeField] private string _descriptionKey;
 
         /// <summary>Пустой конструктор нужен сериализации Unity.</summary>
         public UpgradeDefinition()
@@ -20,17 +20,19 @@ namespace Hunter.Core
         }
 
         /// <summary>Создаёт описание улучшения для встроенного каталога.</summary>
-        public UpgradeDefinition(UpgradeId id, string title, string description)
+        public UpgradeDefinition(UpgradeId id, string titleKey, string descriptionKey)
         {
             _id = id;
-            _title = title;
-            _description = description;
+            _titleKey = titleKey;
+            _descriptionKey = descriptionKey;
         }
 
         public UpgradeId Id => _id;
 
-        public string Title => _title;
+        /// <summary>Ключ названия в файле переводов.</summary>
+        public string TitleKey => _titleKey;
 
-        public string Description => _description;
+        /// <summary>Ключ описания в файле переводов.</summary>
+        public string DescriptionKey => _descriptionKey;
     }
 }
