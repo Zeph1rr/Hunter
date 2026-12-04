@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using Hunter.Presentation.Audio;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -50,7 +51,16 @@ namespace Hunter.Presentation.UI
 
             _shownAt = Time.unscaledTime;
             _canvasGroup.alpha = ZeroAlpha;
+
+            // Экран держит костёр, пока открыт: переход из меню и обратно не обрывает звук.
+            AudioService.RequestAmbient(this, AudioClipId.AmbientCampfire);
+
             StartCoroutine(LoadRoutine(sceneName, onFinished));
+        }
+
+        private void OnDestroy()
+        {
+            AudioService.ReleaseAmbient(this);
         }
 
         /// <summary>
