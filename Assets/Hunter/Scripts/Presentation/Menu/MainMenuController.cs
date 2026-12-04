@@ -1,5 +1,6 @@
 using Hunter.Core;
 using Hunter.Gameplay.Bootstrap;
+using Hunter.Presentation.Audio;
 using Hunter.Presentation.Progress;
 using Hunter.Presentation.UI;
 using Unity.Entities;
@@ -39,6 +40,10 @@ namespace Hunter.Presentation.Menu
 
         private void Awake()
         {
+            // Музыка и костёр звучат в меню и на загрузочном экране; запросы живут, пока жив объект меню.
+            AudioService.RequestMusic(this, AudioClipId.MusicMainMenu);
+            AudioService.RequestAmbient(this, AudioClipId.AmbientCampfire);
+
             // Мир ECS переживает смену сцены: перед меню убираем всё, что создала прошлая охота.
             // Прогресс забега помечен RunStateTag и под очистку не попадает.
             ClearHuntWorld();
@@ -86,6 +91,12 @@ namespace Hunter.Presentation.Menu
         {
             // Громкость сохраняется отложенно: записываем её при выходе из игры.
             GameSettings.Flush();
+        }
+
+        private void OnDestroy()
+        {
+            AudioService.ReleaseMusic(this);
+            AudioService.ReleaseAmbient(this);
         }
 
         private void OnEnable()

@@ -1,5 +1,6 @@
 using Hunter.Core;
 using Hunter.Gameplay.Components;
+using Hunter.Presentation.Audio;
 using Hunter.Presentation.UI;
 using Unity.Entities;
 using UnityEngine;
@@ -18,6 +19,12 @@ namespace Hunter.Presentation.Menu
         private EntityQuery _huntQuery;
         private bool _queryCreated;
         private bool _loadRequested;
+
+        private void Awake()
+        {
+            // Музыка охоты живёт, пока открыта сцена Gameplay.
+            AudioService.RequestMusic(this, AudioClipId.MusicGameplay);
+        }
 
         private void Update()
         {
@@ -57,6 +64,8 @@ namespace Hunter.Presentation.Menu
 
         private void OnDestroy()
         {
+            AudioService.ReleaseMusic(this);
+
             if (!_queryCreated)
             {
                 return;
