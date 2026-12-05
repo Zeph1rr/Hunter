@@ -1,0 +1,231 @@
+# Релиз Hunter по тегу: тесты -> сборки матрицей -> GitHub Release с changelog.
+#
+# Секреты: UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD.
+# GITHUB_TOKEN выдаётся Actions: он нужен game-ci для статуса прогона
+# и softprops/action-gh-release для создания релиза (contents: write).
+
+name: Релиз
+
+on:
+  push:
+    tags:
+      - '**'
+
+permissions:
+  contents: write
+  # Нужно game-ci, чтобы опубликовать результаты тестов отдельной проверкой.
+  checks: write
+
+jobs:
+  tests:
+    name: Тесты
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Выгрузить репозиторий
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Образ Unity после распаковки занимает ~15 ГБ, а на раннере предустановлено
+      # много лишнего для сборки софта. Без очистки распаковка падает с no space left.
+      - name: Освободить место на раннере
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Кэш Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ runner.os }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-${{ runner.os }}-
+
+      - name: Прогнать тесты
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          testMode: all
+          artifactsPath: artifacts
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+          checkName: Hunter ${{ github.ref_name }}
+
+      - name: Сохранить результаты тестов
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Сборки не начнутся, пока не пройдут тесты.
+  build:
+    name: ${{ matrix.targetPlatform }}
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    # Матрица платформ релиза. Имя в targetName уходит в имена файлов
+    # (Hunter-{targetName}-{tag}), targetPlatform — то, что понимает Unity.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - targetPlatform: StandaloneWindows64
+            targetName: Windows
+          - targetPlatform: StandaloneLinux64
+            targetName: Linux
+          - targetPlatform: WebGL
+            targetName: Web
+
+    steps:
+      - name: Выгрузить репозиторий
+        uses: actions/checkout@v4
+        with:
+          # Теги и полная история нужны GameCI для versioning: Tag.
+          fetch-depth: 0
+
+      - name: Освободить место на раннере
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
+      # Имена сборки: Hunter-{target}-{tag}.
+      - name: Вычислить имена сборки
+        id: names
+        run: |
+          # Слэш в теге заменяем дефисом: иначе Unity создаст вложенные папки
+          # вместо одного имени файла.
+          safe_tag=$(printf '%s' "${GITHUB_REF_NAME}" | tr '/' '-')
+          build_name="Hunter-${{ matrix.targetName }}-${safe_tag}"
+          echo "build_name=${build_name}" >> "$GITHUB_OUTPUT"
+          echo "build_name=${build_name}" >> "$GITHUB_ENV"
+
+      # Отдельный ключ на каждую платформу: у сборок разный набор импортированных данных.
+      - name: Кэш Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ matrix.targetPlatform }}-${{ runner.os }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-${{ matrix.targetPlatform }}-${{ runner.os }}-
+
+      - name: Собрать ${{ matrix.targetPlatform }}
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          targetPlatform: ${{ matrix.targetPlatform }}
+          # Имя исполняемого файла (без расширения) и папки с данными.
+          buildName: ${{ steps.names.outputs.build_name }}
+          # Версия сборки берётся из тега.
+          versioning: Tag
+
+      # В артефакт кладём сборку ровно в том виде, в каком её сделал Unity:
+      # DoNotShip убирается только при упаковке релиза.
+      - name: Сохранить сборку
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hunter-${{ matrix.targetName }}
+          path: build/${{ matrix.targetPlatform }}
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Выгрузить репозиторий
+        uses: actions/checkout@v4
+        with:
+          # Полная история и теги нужны для changelog между тегами.
+          fetch-depth: 0
+
+      - name: Забрать сборки
+        uses: actions/download-artifact@v4
+        with:
+          # Каждый артефакт остаётся в своей папке artifacts/Hunter-{targetName}.
+          pattern: Hunter-*
+          path: artifacts
+
+      - name: Собрать архивы для релиза
+        run: |
+          safe_tag=$(printf '%s' "${GITHUB_REF_NAME}" | tr '/' '-')
+          mkdir -p release release-src
+          shopt -s nullglob
+
+          for dir in artifacts/*; do
+            artifact=$(basename "${dir}")
+            target_name="${artifact#Hunter-}"
+            name="Hunter-${target_name}-${safe_tag}"
+
+            # WebGL Unity собирает во вложенную папку с именем сборки,
+            # Windows и Linux — файлами прямо в каталоге платформы.
+            if [ -d "${dir}/${name}" ]; then
+              cp -a "${dir}/${name}" release-src/
+            else
+              mkdir -p "release-src/${name}"
+              cp -a "${dir}/." "release-src/${name}/"
+            fi
+
+            # DoNotShip остаётся в артефакте сборки, но в релиз не попадает.
+            find "release-src/${name}" -name DoNotShip -prune -exec rm -rf {} +
+
+            (cd release-src && zip -qr "../release/${name}.zip" "${name}")
+            rm -rf "release-src/${name}"
+          done
+
+          ls -lh release
+
+      - name: Сформировать changelog
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          previous=$(git describe --tags --abbrev=0 "${tag}^" 2>/dev/null || true)
+
+          {
+            echo "## Что изменилось"
+            echo
+            if [ -n "${previous}" ]; then
+              git log --no-merges --pretty='- %s (%h)' "${previous}..${tag}"
+              echo
+              echo "**Полный список изменений:** ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${previous}...${tag}"
+            else
+              git log --no-merges --pretty='- %s (%h)' "${tag}"
+            fi
+          } > changelog.md
+
+      - name: Создать релиз
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: changelog.md
+          files: release/*.zip
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false

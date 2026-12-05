@@ -12,6 +12,7 @@
 
     { "key": "common.hunt", "values": ["Охота", "Hunt"] },
     { "key": "common.close", "values": ["Закрыть", "Close"] },
+    { "key": "common.loading", "values": ["Загрузка…", "Loading…"] },
 
     { "key": "settings.title", "values": ["Настройки", "Settings"] },
     { "key": "settings.resolution", "values": ["Разрешение", "Resolution"] },

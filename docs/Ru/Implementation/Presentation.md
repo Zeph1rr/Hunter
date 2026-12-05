@@ -475,6 +475,35 @@ SettingsPanel (Image, затемнение на весь экран, выклю�
 - Если файла нет или он не разобрался, берутся значения по умолчанию: громкости 100 %/80 %/100 %, оконный без рамки, системный язык или английский.
 - Настройки читаются до загрузки сцены; сохранённое разрешение сразу применяется через `Screen.SetResolution`.
 
+### 10.3 Загрузочный экран
+
+Сервис переходов: `Assets/Hunter/Scripts/Presentation/UI/SceneLoader.cs`
+Экран: `Assets/Hunter/Scripts/Presentation/UI/LoadingScreenView.cs`, префаб `Assets/Hunter/Resources/UI/LoadingScreen.prefab`
+
+- Все переходы между сценами идут через `SceneLoader.Load(SceneNames.*)`: `MainMenuController`, `TribeController` и `HuntSceneFlow` больше не вызывают `SceneManager.LoadScene` напрямую.
+- `SceneLoader` читает префаб через `Resources.Load<LoadingScreenView>("UI/LoadingScreen")`, инстанцирует его и вызывает `DontDestroyOnLoad`, поэтому экран переживает смену сцены. Повторный `Load` во время загрузки игнорируется, а статический флаг сбрасывается в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`, потому что доменная перезагрузка в проекте выключена.
+- `LoadingScreenView` показывает арт `Images/UI/background_ork.png` на весь экран и подпись `common.loading` («Загрузка…» / «Loading…») в правом нижнем углу: `anchorMin`/`anchorMax` = `(1, 0)`, отступ 40 px справа и 30 px снизу, выравнивание `MiddleRight`. `AspectRatioFitter` в режиме `EnvelopeParent` обрезает края арта под пропорции экрана, поэтому фон заполняет окно любого размера.
+- Порядок показа: затемнение 0.15 с, `SceneManager.LoadSceneAsync`, при необходимости пауза до 0.75 с минимального показа, затухание 0.25 с и уничтожение объекта. Канвас имеет `sortingOrder = 1000`, поэтому перекрывает HUD и меню.
+- Если префаб не найден, сцена грузится сразу через `SceneManager.LoadScene`, чтобы игра не застряла; если сцены нет в Build Settings, пишется ошибка и экран гаснет.
+- Префаб лежит в `Resources`, поэтому дополнительно регистрировать его в сценах не нужно: экран доступен из любой сцены.
+
+### 10.4 Звук
+
+Сервис: `Assets/Hunter/Scripts/Presentation/Audio/AudioService.cs`, постоянный объект — `AudioServiceHost.cs`  
+Реестр клипов: `AudioCatalog.cs`, `AudioClipDefinition.cs`, идентификаторы — `AudioClipId.cs`  
+Владельцы зацикленных треков: `AudioOwnerStack.cs`
+
+- `AudioService` — единственная точка воспроизведения. При первом обращении создаёт объект `AudioService` с `DontDestroyOnLoad`: по два `AudioSource` на каналы музыки и эмбиента для кроссфейда и один для эффектов. Объект переживает смену сцен, поэтому фон не обрывается на переходах.
+- API: `PlayMusic`/`StopMusic` (прямой запуск с кроссфейдом 1 с), `RequestMusic`/`ReleaseMusic` для музыки сцены, `PlaySfx` поверх зацикленных каналов, `RequestAmbient`/`ReleaseAmbient` и `StopAll`.
+- Клипы лежат в `Assets/Hunter/Resources/Audio/...` в OGG Vorbis (48 кГц, стерео, около 4.25 МБ на все три); `AudioCatalog` хранит путь, базовую громкость и усиление (`AudioClipDefinition`), грузит через `Resources.Load` и кэширует. Зарегистрированы: `AmbientCampfire` → `Audio/Sounds/Ambient/Campfire` (громкость 1.0, усиление +28 дБ), `MusicMainMenu` → `Audio/Music/MainMenu` и `MusicGameplay` → `Audio/Music/Gameplay` (громкость 1.0, без усиления). Импорт: `compressionFormat` Vorbis, качество 0.7; музыка — `CompressedInMemory`, костёр — `DecompressOnLoad` (иначе `GetData` не отдаст сэмплы для усиления), `preloadAudioData` включён.
+- `AudioSource.volume` не поднимается выше 1, а запись костра очень тихая (RMS около −51 дБ против −16…−22 дБ у музыки). Поэтому `AudioClipDefinition.BoostDecibels` задаёт усиление: `AudioCatalog` один раз создаёт копию клипа через `AudioClip.Create`, умножает сэмплы на усиление и прогоняет их через мягкий лимитер (порог 0.7, потолок 0.98, `tanh` выше порога). Костёр усиливается на 28 дБ: RMS становится около −26.7 дБ, пики — −0.2 дБ, лимитер задевает меньше 0.1 % сэмплов. Копия занимает около 8.5 МБ и уничтожается при сбросе статики. Если данные клипа прочитать нельзя (например, потоковый клип), звук играет как есть и пишется одно предупреждение.
+- Каналы громкости: музыка и эмбиент используют `GameSettings.MusicVolume`, эффекты — `SfxVolume`; общая громкость остаётся на `AudioListener.volume`. Громкости применяются каждый кадр, поэтому ползунки действуют сразу, без перезапуска звука.
+- Музыка — запросы владельцев: `MainMenuController` просит `MusicMainMenu` на время жизни меню, `HuntSceneFlow` просит `MusicGameplay` на время сцены `Gameplay`. Побеждает последний живой запрос, одинаковый трек не перезапускается. Загрузочный экран музыку не переключает: во время загрузки доигрывает трек прошлой сцены, новый включается после появления сцены. В племени музыки нет, поэтому трек гаснет за 1 с.
+- Эмбиент — тоже запросы владельцев: `LoadingScreenView` просит костёр на время показа, `MainMenuController` — на время жизни меню. Поэтому «меню → загрузка → меню» идёт без щелчка, а после ухода из меню костёр гаснет за 0.6 с. В племени и охоте эмбиента нет.
+- `GameSettings.Load` передаёт громкости в `AudioService`, а `SetMusicVolume`/`SetSfxVolume` применяют их на лету; формат `settings.json` не менялся.
+- `AudioService`, `AudioCatalog` и `AudioOwnerStack` сбрасывают статику в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]`: доменная перезагрузка в проекте выключена.
+- Тесты: `Assets/Hunter/Tests/EditMode/AudioTests.cs` проверяют полноту реестра (включая музыку) и порядок владельцев.
+
 ---
 
 ## 11. Племя

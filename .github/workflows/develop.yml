@@ -1,0 +1,149 @@
+# Development-сборка Hunter на каждый пуш в Develop:
+# сначала тесты, затем development-сборка под Windows в артефактах.
+#
+# Нужные секреты репозитория (Settings > Secrets and variables > Actions):
+#   UNITY_LICENSE  — содержимое файла лицензии Unity (.ulf);
+#   UNITY_EMAIL    — почта аккаунта Unity;
+#   UNITY_PASSWORD — пароль аккаунта Unity.
+#
+# GITHUB_TOKEN Actions выдаёт сам: он нужен game-ci для публикации статуса.
+#
+# Релизные сборки по тегам делает release.yml, обычные тесты — tests.yml.
+
+name: Сборка Develop
+
+on:
+  push:
+    branches:
+      - Develop
+  workflow_dispatch:
+
+# Новый пуш в Develop отменяет предыдущий прогон.
+concurrency:
+  group: develop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # Нужно game-ci, чтобы опубликовать результат прогона отдельной проверкой (checkName).
+  checks: write
+
+jobs:
+  tests:
+    name: EditMode и PlayMode
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Выгрузить репозиторий
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Образ Unityci занимает ~15 ГБ после распаковки, а на раннере предустановлено
+      # много лишнего для Unity софта. Без очистки распаковка падает с no space left.
+      - name: Освободить место на раннере
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
+      # Library ускоряет импорт ассетов и компиляцию между прогонами.
+      - name: Кэш Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ runner.os }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-${{ runner.os }}-
+
+      # Пакет Zeph1rrGameBase подключён по HTTPS, поэтому раннеру не нужен SSH-ключ.
+      - name: Прогнать тесты
+        uses: game-ci/unity-test-runner@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          testMode: all
+          artifactsPath: artifacts
+          githubToken: ${{ secrets.GITHUB_TOKEN }}
+          checkName: Hunter Develop
+
+      - name: Сохранить результаты тестов
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-develop
+          path: artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
+  # Сборка не начнётся, пока не пройдут тесты.
+  build:
+    name: DevBuild Windows
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Выгрузить репозиторий
+        uses: actions/checkout@v4
+        with:
+          # Теги и полная история нужны GameCI для versioning: Semantic.
+          fetch-depth: 0
+
+      - name: Освободить место на раннере
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf /opt/hostedtoolcache/CodeQL
+          sudo rm -rf /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          sudo apt-get clean
+          df -h /
+
+      # Отдельный ключ от релизных сборок: у development-версии свой набор
+      # импортированных данных, но при промахе кэш релизной сборки тоже подойдёт.
+      - name: Кэш Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-StandaloneWindows64-Development-${{ runner.os }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: |
+            Library-StandaloneWindows64-Development-${{ runner.os }}-
+            Library-StandaloneWindows64-${{ runner.os }}-
+
+      - name: Собрать development-версию
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          targetPlatform: StandaloneWindows64
+          # Имя исполняемого файла (без расширения) и папки с данными.
+          buildName: Hunter-DevBuild
+          # Development — имя BuildOptions.Development: встроенный скрипт сборки
+          # game-ci включает его в BuildPlayerOptions, как и локальная команда
+          # Hunter > Build > Windows (Development).
+          customParameters: -Development
+          # Версия dev-сборки: <major>.<minor>.<коммиты> от последнего тега.
+          versioning: Semantic
+
+      # В артефакт кладём сборку ровно в том виде, в каком её сделал Unity.
+      - name: Сохранить DevBuild
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hunter-DevBuild-Windows
+          path: build/StandaloneWindows64
+          if-no-files-found: error
+          retention-days: 7

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Hunter.Core.Localization;
+using Hunter.Presentation.Audio;
 using UnityEngine;
 using Zeph1rrGameBase.Scripts.Core.SaveLoadSystem;
 
@@ -101,6 +102,8 @@ namespace Hunter.Presentation.Menu
 
             _saveRequested = false;
             ApplyMasterVolume();
+            AudioService.SetMusicVolume(MusicVolume);
+            AudioService.SetSfxVolume(SfxVolume);
         }
 
         public static void SetMasterVolume(float value)
@@ -112,15 +115,16 @@ namespace Hunter.Presentation.Menu
 
         public static void SetMusicVolume(float value)
         {
-            // Музыки в MVP нет: значение только сохраняется для будущих источников звука.
+            // Канал музыки общий с эмбиентом: костёр в меню и на загрузке гаснет вместе с ним.
             MusicVolume = ClampVolume(value);
+            AudioService.SetMusicVolume(MusicVolume);
             _saveRequested = true;
         }
 
         public static void SetSfxVolume(float value)
         {
-            // Звуковых эффектов в MVP нет: значение только сохраняется.
             SfxVolume = ClampVolume(value);
+            AudioService.SetSfxVolume(SfxVolume);
             _saveRequested = true;
         }
 

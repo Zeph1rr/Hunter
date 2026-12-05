@@ -6,11 +6,18 @@
 #   UNITY_PASSWORD — пароль аккаунта Unity.
 #
 # GITHUB_TOKEN Actions выдаёт сам: он нужен game-ci для публикации статуса.
+#
+# Теги не запускают этот workflow: их прогоняет «Релиз» (release.yml)
+# перед сборкой, чтобы один пуш не дублировал тесты.
+# Ветку Develop он тоже пропускает: там тесты и DevBuild запускает
+# «Сборка Develop» (develop.yml), чтобы не гонять их дважды.
 
 name: Тесты
 
 on:
   push:
+    branches-ignore:
+      - Develop
   workflow_dispatch:
 
 # Новый пуш в ту же ветку отменяет предыдущий прогон.
