@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Hunter.Core;
 using Hunter.Core.Progress;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -28,6 +29,7 @@ namespace Hunter.Tests.EditMode
         private const int SecondLegacyVersion = 2;
         private const int ThirdLegacyVersion = 3;
         private const int FourthLegacyVersion = 4;
+        private const int FifthLegacyVersion = 5;
         private const int CampfireEventIndex = 1;
 
         // Смещение сразу после полей SlotIndex, SavedAtUtcTicks, HuntNumber, Supplies и Relics.
@@ -38,6 +40,9 @@ namespace Hunter.Tests.EditMode
 
         // Пятая версия добавила один байт «Позора племени».
         private const int ShameFieldLength = sizeof(bool);
+
+        // Шестая версия добавила идентификатор персонажа.
+        private const int CharacterFieldLength = sizeof(int);
         private const int QuestFieldsLength = sizeof(int) * 4;
         private const uint FnvOffsetBasis = 2166136261u;
         private const uint FnvPrime = 16777619u;
@@ -93,6 +98,7 @@ namespace Hunter.Tests.EditMode
 
             Assert.That(RunSaveFormat.TryDeserialize(bytes, out var restored, out var error), Is.True, error);
             Assert.That(restored.CharacterName, Is.EqualTo(FirstName));
+            Assert.That(restored.CharacterId, Is.EqualTo(CharacterId.BowHunter));
             Assert.That(restored.SlotIndex, Is.EqualTo(FirstSlot));
             Assert.That(restored.HuntNumber, Is.EqualTo(HuntNumber));
             Assert.That(restored.Supplies, Is.EqualTo(Supplies));
@@ -131,6 +137,7 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.CampfireBuffId, Is.EqualTo(CampfireBuffId.None));
             Assert.That(restored.CampfireBuffHuntsLeft, Is.Zero);
             Assert.That(restored.ShameActive, Is.False);
+            Assert.That(restored.CharacterId, Is.EqualTo(CharacterCatalog.DefaultId));
             Assert.That(restored.Upgrades.Count, Is.EqualTo(2));
         }
 
@@ -173,6 +180,19 @@ namespace Hunter.Tests.EditMode
             Assert.That(restored.CampfireBuffHuntsLeft, Is.EqualTo(1));
             Assert.That(restored.EnemiesKilled, Is.EqualTo(57));
             Assert.That(restored.ShameActive, Is.False);
+            Assert.That(restored.CharacterId, Is.EqualTo(CharacterCatalog.DefaultId));
+        }
+
+        [Test]
+        public void RunSaveFormat_ReadsVersionFiveWithoutCharacterField()
+        {
+            var legacy = BuildLegacySave(
+                RunSaveFormat.Serialize(CreateSnapshot(FirstName, FirstSlot)),
+                FifthLegacyVersion);
+
+            Assert.That(RunSaveFormat.TryDeserialize(legacy, out var restored, out var error), Is.True, error);
+            Assert.That(restored.ShameActive, Is.True);
+            Assert.That(restored.CharacterId, Is.EqualTo(CharacterCatalog.DefaultId));
         }
 
         [Test]
@@ -279,6 +299,7 @@ namespace Hunter.Tests.EditMode
         private static RunSnapshot CreateSnapshot(string name, int slot)
         {
             var snapshot = RunSnapshot.CreateNew(name, slot);
+            snapshot.CharacterId = CharacterId.BowHunter;
             snapshot.HuntNumber = HuntNumber;
             snapshot.Supplies = Supplies;
             snapshot.Relics = Relics;
@@ -303,14 +324,26 @@ namespace Hunter.Tests.EditMode
         }
 
         /// <summary>
-        /// Собирает сейв старой версии из текущего: убирает хвост пятой версии, поля костра,
-        /// возвращает устаревший счётчик охот и отрезает поля, которых в старой версии не было.
+        /// Собирает сейв старой версии из текущего: убирает поле персонажа шестой версии,
+        /// поле «Позора племени», поля костра, возвращает устаревший счётчик охот
+        /// и отрезает поля, которых в старой версии не было.
         /// </summary>
         private static byte[] BuildLegacySave(byte[] current, int version)
         {
-            var withCampfireLength = current.Length - HeaderLength - ShameFieldLength;
+            // Тело шестой версии без последнего поля: «Позор племени» и всё, что было до него.
+            var withoutCharacterLength = current.Length - HeaderLength - CharacterFieldLength;
+            var withShame = new byte[withoutCharacterLength];
+            Array.Copy(current, HeaderLength, withShame, 0, withoutCharacterLength);
+
+            // Версия 5 знает «Позор племени», но не знает выбранного персонажа.
+            if (version == FifthLegacyVersion)
+            {
+                return BuildFile(version, withShame);
+            }
+
+            var withCampfireLength = withoutCharacterLength - ShameFieldLength;
             var withCampfire = new byte[withCampfireLength];
-            Array.Copy(current, HeaderLength, withCampfire, 0, withCampfireLength);
+            Array.Copy(withShame, 0, withCampfire, 0, withCampfireLength);
 
             // Версия 4 знает поля костра, но не знает «Позор племени».
             if (version == FourthLegacyVersion)

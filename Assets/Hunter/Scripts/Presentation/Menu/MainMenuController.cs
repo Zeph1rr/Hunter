@@ -11,9 +11,9 @@ namespace Hunter.Presentation.Menu
 {
     /// <summary>
     /// Главное меню. Вёрстка живёт в префабе MainMenu, контроллер только подписывается на кнопки.
-    /// «Новая игра» спрашивает имя персонажа и начинает первую охоту, «Загрузить игру»
-    /// открывает окно из четырёх слотов, «Настройки» открывает окно настроек,
-    /// «Выход» закрывает игру (в редакторе останавливает Play Mode).
+    /// «Новая игра» сначала открывает выбор персонажа, затем спрашивает имя и начинает
+    /// первую охоту, «Загрузить игру» открывает окно из четырёх слотов, «Настройки»
+    /// открывает окно настроек, «Выход» закрывает игру (в редакторе останавливает Play Mode).
     /// </summary>
     public sealed class MainMenuController : MonoBehaviour
     {
@@ -21,6 +21,8 @@ namespace Hunter.Presentation.Menu
         private const string MissingSettingsMessage = "MainMenuController: не назначено окно настроек в префабе.";
         private const string MissingNameScreenMessage =
             "MainMenuController: не назначено окно имени персонажа в префабе.";
+        private const string MissingCharacterSelectMessage =
+            "MainMenuController: не назначен экран выбора персонажа в префабе.";
         private const string MissingLoadScreenMessage =
             "MainMenuController: не назначено окно загрузки в префабе.";
         private const string NewRunFailedMessage =
@@ -31,12 +33,15 @@ namespace Hunter.Presentation.Menu
         [SerializeField] private Button _settingsButton;
         [SerializeField] private Button _exitButton;
         [SerializeField] private SettingsPanelController _settingsPanel;
+        [SerializeField] private CharacterSelectScreenController _characterSelectScreenPrefab;
         [SerializeField] private CharacterNameScreenController _characterNameScreenPrefab;
         [SerializeField] private LoadGameScreenController _loadGameScreenPrefab;
 
+        private CharacterSelectScreenController _characterSelectScreen;
         private CharacterNameScreenController _characterNameScreen;
         private LoadGameScreenController _loadGameScreen;
         private string _pendingCharacterName = string.Empty;
+        private CharacterId _pendingCharacterId = CharacterCatalog.DefaultId;
 
         private void Awake()
         {
@@ -61,11 +66,21 @@ namespace Hunter.Presentation.Menu
         }
 
         /// <summary>
-        /// Создаёт окна имени и загрузки из префабов. Они лежат поверх меню
+        /// Создаёт окна выбора персонажа, имени и загрузки из префабов. Они лежат поверх меню
         /// и включаются только по нажатию соответствующих кнопок.
         /// </summary>
         private void CreateScreens()
         {
+            if (_characterSelectScreenPrefab != null)
+            {
+                _characterSelectScreen = Instantiate(_characterSelectScreenPrefab, transform, false);
+                _characterSelectScreen.gameObject.SetActive(false);
+            }
+            else
+            {
+                Debug.LogError(MissingCharacterSelectMessage, this);
+            }
+
             if (_characterNameScreenPrefab != null)
             {
                 _characterNameScreen = Instantiate(_characterNameScreenPrefab, transform, false);
@@ -146,6 +161,26 @@ namespace Hunter.Presentation.Menu
 
         private void OnNewGameClicked()
         {
+            ShowCharacterSelect();
+        }
+
+        /// <summary>Открывает выбор персонажа; окно имени спрашивается после выбора.</summary>
+        private void ShowCharacterSelect()
+        {
+            if (_characterSelectScreen == null)
+            {
+                Debug.LogError(MissingCharacterSelectMessage, this);
+                return;
+            }
+
+            _characterSelectScreen.Show(OnCharacterSelected, OnCharacterSelectCancelled);
+        }
+
+        private void OnCharacterSelected(CharacterId characterId)
+        {
+            _pendingCharacterId = characterId;
+            _characterSelectScreen.Hide();
+
             if (_characterNameScreen == null)
             {
                 Debug.LogError(MissingNameScreenMessage, this);
@@ -158,10 +193,18 @@ namespace Hunter.Presentation.Menu
                 OnCharacterNameCancelled);
         }
 
+        private void OnCharacterSelectCancelled()
+        {
+            _characterSelectScreen.Hide();
+            _pendingCharacterName = string.Empty;
+            _pendingCharacterId = CharacterCatalog.DefaultId;
+        }
+
         private void OnCharacterNameConfirmed(string characterName)
         {
             _characterNameScreen.Hide();
 
+            var characterId = _pendingCharacterId;
             var slotIndex = RunSession.FindFreeSlot();
             if (slotIndex < 0)
             {
@@ -169,7 +212,8 @@ namespace Hunter.Presentation.Menu
                 return;
             }
 
-            StartNewRun(characterName, slotIndex);
+            _pendingCharacterId = CharacterCatalog.DefaultId;
+            StartNewRun(characterName, characterId, slotIndex);
         }
 
         private void OnAllSlotsFull(string characterName)
@@ -189,6 +233,7 @@ namespace Hunter.Presentation.Menu
         {
             _characterNameScreen.Hide();
             _pendingCharacterName = string.Empty;
+            ShowCharacterSelect();
         }
 
         private void OnLoadGameClicked()
@@ -205,6 +250,7 @@ namespace Hunter.Presentation.Menu
             }
 
             _pendingCharacterName = string.Empty;
+            _pendingCharacterId = CharacterCatalog.DefaultId;
             _loadGameScreen.Show(replaceMode: false, OnLoadSlotChosen, OnLoadScreenCancelled);
         }
 
@@ -225,26 +271,29 @@ namespace Hunter.Presentation.Menu
             _loadGameScreen.Hide();
 
             var characterName = _pendingCharacterName;
+            var characterId = _pendingCharacterId;
             _pendingCharacterName = string.Empty;
+            _pendingCharacterId = CharacterCatalog.DefaultId;
 
             if (string.IsNullOrEmpty(characterName))
             {
                 return;
             }
 
-            StartNewRun(characterName, slotIndex);
+            StartNewRun(characterName, characterId, slotIndex);
         }
 
         private void OnLoadScreenCancelled()
         {
             _loadGameScreen.Hide();
             _pendingCharacterName = string.Empty;
+            _pendingCharacterId = CharacterCatalog.DefaultId;
             _loadGameButton.interactable = RunSession.HasLoadableSave();
         }
 
-        private static void StartNewRun(string characterName, int slotIndex)
+        private static void StartNewRun(string characterName, CharacterId characterId, int slotIndex)
         {
-            if (!RunSession.StartNewRun(characterName, slotIndex))
+            if (!RunSession.StartNewRun(characterName, characterId, slotIndex))
             {
                 Debug.LogError(NewRunFailedMessage);
                 return;

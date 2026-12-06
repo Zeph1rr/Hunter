@@ -21,6 +21,9 @@ namespace Hunter.Gameplay.Components
         /// <summary>Имя персонажа в UTF-8, не длиннее 16 символов.</summary>
         public FixedString32Bytes CharacterName;
 
+        /// <summary>Выбранный персонаж забега.</summary>
+        public CharacterId CharacterId;
+
         /// <summary>Номер слота сохранения.</summary>
         public int SlotIndex;
 

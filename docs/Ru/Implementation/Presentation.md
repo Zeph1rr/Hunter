@@ -374,7 +374,7 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 
 Сцена: `Assets/Hunter/Scenes/MainMenu.unity`  
 Префаб: `Assets/Hunter/Prefabs/UI/MainMenu.prefab`  
-Контроллеры: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`, `SettingsPanelController.cs`, `CharacterNameScreenController.cs`, `LoadGameScreenController.cs`, `LoadSlotCardView.cs`  
+Контроллеры: `Assets/Hunter/Scripts/Presentation/Menu/MainMenuController.cs`, `SettingsPanelController.cs`, `CharacterSelectScreenController.cs`, `CharacterSlotCardView.cs`, `CharacterNameScreenController.cs`, `LoadGameScreenController.cs`, `LoadSlotCardView.cs`  
 Настройки: `Assets/Hunter/Scripts/Presentation/Menu/GameSettings.cs`, `GameSettingsData.cs`  
 Прогресс забега: `Assets/Hunter/Scripts/Presentation/Progress/RunSession.cs`, `RunSaveSystem.cs`  
 Переводы: `Assets/Hunter/Resources/translations.json`, `Assets/Hunter/Scripts/Presentation/UI/Localization/LocalizedText.cs`
@@ -383,26 +383,29 @@ HuntScreens (Canvas, Screen Space Overlay, sortingOrder 10) — создаётс
 
 | Кнопка | Поведение |
 |---|---|
-| «Новая игра» | открывает окно имени персонажа `CharacterNameScreen` |
+| «Новая игра» | открывает экран выбора персонажа `CharacterSelectScreen`, после выбора — окно имени `CharacterNameScreen` |
 | «Загрузить игру» | открывает окно четырёх слотов `LoadGameScreen`; активна только при наличии целого сейва |
 | «Настройки» | открывает окно `SettingsPanel` (`SettingsPanelController.Show`) |
 | «Выход» | `Application.Quit()`; в редакторе `EditorApplication.isPlaying = false` |
 
-`MainMenuController.Awake` создаёт окна имени и загрузки из префабов выключенными и вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Сущность прогресса забега (`RunStateTag`) под очистку не попадает. Настройки и язык читаются раньше — в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]` метода `GameSettings.LoadOnStartup` (`Load` + `ApplySavedDisplay`), поэтому первый кадр меню уже на нужном языке и с сохранённой громкостью.
+`MainMenuController.Awake` создаёт экран выбора персонажа и окна имени и загрузки из префабов выключенными и вызывает `ClearHuntWorld`: удаляет сущности с `HuntState`, `ArenaBounds`, `ResourceWallet`, `DamageRequests`, `MeleeAttackEffects`, `PlayerTag`, `EnemyTag`, `ProjectileTag` или `PickupTag`. ECS-мир переживает смену сцены, поэтому без очистки `GameplayBootstrap` при следующем входе создал бы второй комплект сущностей. Сущность прогресса забега (`RunStateTag`) под очистку не попадает. Настройки и язык читаются раньше — в `[RuntimeInitializeOnLoadMethod(BeforeSceneLoad)]` метода `GameSettings.LoadOnStartup` (`Load` + `ApplySavedDisplay`), поэтому первый кадр меню уже на нужном языке и с сохранённой громкостью.
 
 `EventSystem` сцены использует `InputSystemUIInputModule` с действиями `UI/Point`, `UI/Click`, `UI/Navigate`, `UI/Submit`, `UI/Cancel` из `Assets/Settings/InputSystem_Actions.inputactions`, поэтому клики и навигация по кнопкам работают через штатные uGUI-события.
 
 Возврат из охоты: на итоговом экране одна кнопка — «В племя». Она ставит `HuntState.TribeRequested`, `HuntSceneFlow` на объекте `Gameplay` загружает `Tribe`. Esc и кнопка «Выйти из охоты» ведут на экран «ОХОТА ЗАВЕРШЕНА», откуда можно уйти в Племя; побег во время волны добавляет «Позор племени», а повторный побег с ним завершает забег изгнанием — тогда кнопка на итоговом экране называется «В главное меню» и грузит `MainMenu`, а файл сохранения уже удалён.
 
-### 10.0 Окна имени и загрузки
+### 10.0. Выбор персонажа, окна имени и загрузки
 
 | Префаб | Компонент | Содержимое |
 |---|---|---|
+| `Prefabs/UI/CharacterSelectScreen.prefab` | `CharacterSelectScreenController` + четыре `CharacterSlotCardView` | заголовок, подсказка, четыре карточки персонажей и кнопка «Назад» |
 | `Prefabs/UI/CharacterNameScreen.prefab` | `CharacterNameScreenController` | заголовок, `InputField` с подсказкой, строка состояния и кнопки «Начать» / «Отмена» |
 | `Prefabs/UI/LoadGameScreen.prefab` | `LoadGameScreenController` + четыре `LoadSlotCardView` | заголовок, подсказка режима, четыре карточки слотов, «Закрыть» и панель подтверждения замены |
 
-- Имя нормализуется `CharacterNameRules.Normalize`, проверяется по длине 1–16 и на уникальность среди сейвов; занятое имя показывает подсказку и блокирует «Начать». Esc работает как «Отмена».
-- Подтверждённое имя создаёт забег в первом свободном слоте (`RunSession.StartNewRun`) и сразу загружает `Gameplay` — первая охота проходит без Племени. Если слотов нет, окно загрузки открывается в режиме замены и просит подтвердить перезапись.
+- Каталог персонажей — `Core/CharacterCatalog` и `CharacterDefinition`: порядок карточек, ключи локализации и флаг доступности. Сейчас открыт только Берсерк; Охотник с копьём, Охотник с луком и Шаман-охотник показаны притушенными с подписью «Скоро» и не реагируют на нажатие. Карточки заполняет `CharacterSlotCardView.SetContent`, тексты берутся из `translations.json` по ключам `character.*`.
+- Выбранный персонаж запоминается в `MainMenuController`, проходит через окно имени и попадает в `RunSnapshot.CharacterId` (формат сохранения 6). Старые сохранения версий 1–5 читаются как Берсерк, неизвестный идентификатор тоже заменяется Берсерком через `CharacterCatalog.Normalize`.
+- Esc и «Назад» на выборе персонажа возвращают в главное меню, Esc и «Отмена» в окне имени — назад к выбору персонажа. Имя нормализуется `CharacterNameRules.Normalize`, проверяется по длине 1–16 и на уникальность среди сейвов; занятое имя показывает подсказку и блокирует «Начать».
+- Подтверждённое имя создаёт забег в первом свободном слоте (`RunSession.StartNewRun(name, characterId, slotIndex)`) и сразу загружает `Gameplay` — первая охота проходит без Племени. Если слотов нет, окно загрузки открывается в режиме замены и просит подтвердить перезапись; выбор персонажа сохраняется и для заменяемого слота.
 - Карточка слота показывает имя, номер охоты и локальное время сохранения; пустой слот неактивен, повреждённый подписан отдельно и доступен только для замены.
 - Загрузка слота применяет снимок к ECS (`RunStateFactory.Replace`) и ведёт в `Tribe`.
 

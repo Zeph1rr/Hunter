@@ -234,6 +234,19 @@ namespace Hunter.Tests.EditMode
         }
 
         [Test]
+        public void CharacterCatalog_KeysExistInTranslations()
+        {
+            var table = ReadTranslationTable();
+
+            for (var index = 0; index < CharacterCatalog.Count; index++)
+            {
+                var definition = CharacterCatalog.GetAt(index);
+                Assert.That(table.Contains(definition.NameKey), Is.True, definition.NameKey);
+                Assert.That(table.Contains(definition.RoleKey), Is.True, definition.RoleKey);
+            }
+        }
+
+        [Test]
         public void TribeCard_KeysExistInTranslations()
         {
             var table = ReadTranslationTable();

@@ -1,4 +1,5 @@
 using System;
+using Hunter.Core;
 using Hunter.Core.Progress;
 using Hunter.Gameplay.Components;
 using Unity.Entities;
@@ -52,6 +53,7 @@ namespace Hunter.Gameplay.Bootstrap
             entityManager.SetComponentData(entity, new RunProgress
             {
                 CharacterName = new Unity.Collections.FixedString32Bytes(snapshot.CharacterName),
+                CharacterId = CharacterCatalog.Normalize(snapshot.CharacterId),
                 SlotIndex = snapshot.SlotIndex,
                 HuntNumber = snapshot.HuntNumber,
                 Supplies = snapshot.Supplies,
@@ -121,6 +123,7 @@ namespace Hunter.Gameplay.Bootstrap
             var snapshot = new RunSnapshot
             {
                 CharacterName = run.CharacterName.ToString(),
+                CharacterId = CharacterCatalog.Normalize(run.CharacterId),
                 SlotIndex = run.SlotIndex,
                 HuntNumber = run.HuntNumber,
                 Supplies = run.Supplies,

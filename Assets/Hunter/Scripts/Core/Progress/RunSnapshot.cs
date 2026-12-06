@@ -26,6 +26,9 @@ namespace Hunter.Core.Progress
         /// <summary>Отображаемое имя персонажа, 1–16 символов.</summary>
         public string CharacterName = string.Empty;
 
+        /// <summary>Выбранный персонаж; старые сохранения читаются как берсерк.</summary>
+        public CharacterId CharacterId = CharacterCatalog.DefaultId;
+
         /// <summary>Номер слота сохранения, 0…<see cref="RunRules.SlotCount"/> − 1.</summary>
         public int SlotIndex;
 
@@ -87,11 +90,15 @@ namespace Hunter.Core.Progress
         public long SavedAtUtcTicks;
 
         /// <summary>Новый забег: имя, свободный слот и стартовые значения.</summary>
-        public static RunSnapshot CreateNew(string characterName, int slotIndex)
+        public static RunSnapshot CreateNew(
+            string characterName,
+            int slotIndex,
+            CharacterId characterId = CharacterCatalog.DefaultId)
         {
             return new RunSnapshot
             {
                 CharacterName = CharacterNameRules.Normalize(characterName),
+                CharacterId = CharacterCatalog.Normalize(characterId),
                 SlotIndex = slotIndex,
                 HuntNumber = RunRules.FirstHuntNumber
             };
@@ -103,6 +110,7 @@ namespace Hunter.Core.Progress
             return new RunSnapshot
             {
                 CharacterName = CharacterName,
+                CharacterId = CharacterId,
                 SlotIndex = SlotIndex,
                 HuntNumber = HuntNumber,
                 Supplies = Supplies,

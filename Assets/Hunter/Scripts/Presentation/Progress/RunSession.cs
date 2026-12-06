@@ -1,4 +1,5 @@
 using System;
+using Hunter.Core;
 using Hunter.Core.Progress;
 using Hunter.Gameplay.Bootstrap;
 using Unity.Entities;
@@ -51,7 +52,7 @@ namespace Hunter.Presentation.Progress
         /// Создаёт новый забег в указанном слоте и сразу пишет файл. Прежний забег этого
         /// слота заменяется осознанно: окно имени спрашивает подтверждение, когда слотов нет.
         /// </summary>
-        public static bool StartNewRun(string characterName, int slotIndex)
+        public static bool StartNewRun(string characterName, CharacterId characterId, int slotIndex)
         {
             var normalized = CharacterNameRules.Normalize(characterName);
             if (!CharacterNameRules.IsValid(normalized) || IsNameTaken(normalized))
@@ -59,7 +60,7 @@ namespace Hunter.Presentation.Progress
                 return false;
             }
 
-            var snapshot = RunSnapshot.CreateNew(normalized, slotIndex);
+            var snapshot = RunSnapshot.CreateNew(normalized, slotIndex, characterId);
             if (!Storage.ReplaceSlot(slotIndex, snapshot))
             {
                 return false;
