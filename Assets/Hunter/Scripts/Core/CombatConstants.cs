@@ -27,6 +27,9 @@ namespace Hunter.Core
 
         /// <summary>Максимальная прибавка к урону от пассивки Берсерка (50%).</summary>
         public const float BerserkPassiveMaxBonus = 0.5f;
+
+        /// <summary>Максимальная прибавка к скорости атаки от пассивки Берсерка (50%).</summary>
+        public const float BerserkAttackSpeedMaxBonus = 0.5f;
     }
 
     /// <summary>

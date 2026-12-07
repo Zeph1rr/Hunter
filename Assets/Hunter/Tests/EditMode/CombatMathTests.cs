@@ -70,5 +70,40 @@ namespace Hunter.Tests.EditMode
                 CombatMath.BerserkDamageMultiplier(-1f),
                 Is.EqualTo(1f + CombatConstants.BerserkPassiveMaxBonus).Within(Tolerance));
         }
+
+        [Test]
+        public void BerserkAttackSpeedMultiplier_NoBonusAtFullHealth()
+        {
+            Assert.That(CombatMath.BerserkAttackSpeedMultiplier(1f), Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(
+                CombatMath.BerserkAttackSpeedMultiplier(CombatConstants.BerserkPassiveThreshold),
+                Is.EqualTo(1f).Within(Tolerance));
+        }
+
+        [Test]
+        public void BerserkAttackSpeedMultiplier_MaxBonusAtZeroHealth()
+        {
+            var expected = 1f + CombatConstants.BerserkAttackSpeedMaxBonus;
+            Assert.That(CombatMath.BerserkAttackSpeedMultiplier(0f), Is.EqualTo(expected).Within(Tolerance));
+        }
+
+        [Test]
+        public void BerserkAttackSpeedMultiplier_ScalesLinearly()
+        {
+            var halfThreshold = CombatConstants.BerserkPassiveThreshold * 0.5f;
+            var expected = 1f + CombatConstants.BerserkAttackSpeedMaxBonus * 0.5f;
+            Assert.That(
+                CombatMath.BerserkAttackSpeedMultiplier(halfThreshold),
+                Is.EqualTo(expected).Within(Tolerance));
+        }
+
+        [Test]
+        public void BerserkAttackSpeedMultiplier_ClampsRatio()
+        {
+            Assert.That(CombatMath.BerserkAttackSpeedMultiplier(2f), Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(
+                CombatMath.BerserkAttackSpeedMultiplier(-1f),
+                Is.EqualTo(1f + CombatConstants.BerserkAttackSpeedMaxBonus).Within(Tolerance));
+        }
     }
 }

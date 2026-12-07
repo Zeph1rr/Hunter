@@ -60,6 +60,9 @@ namespace Hunter.Gameplay.Systems
                 var healthRatio = maxHealth > 0f ? health.ValueRO.Current / maxHealth : 1f;
                 var damageMultiplier = CombatMath.BerserkDamageMultiplier(healthRatio);
 
+                // Пассивка ускоряет обычную атаку: кулдаун следующего удара короче.
+                var attackSpeedMultiplier = CombatMath.BerserkAttackSpeedMultiplier(healthRatio);
+
                 if (input.ValueRO.AbilityPressed && ability.ValueRO.Remaining <= 0f)
                 {
                     ApplyAbility(ref state, ref requests, enemies, playerPosition, ability.ValueRO, damageMultiplier);
@@ -118,7 +121,9 @@ namespace Hunter.Gameplay.Systems
                         MeleeEffectOwner.Player);
                 }
 
-                attack.ValueRW.Remaining = attack.ValueRO.Cooldown;
+                attack.ValueRW.Remaining = math.max(
+                    attack.ValueRO.Cooldown / attackSpeedMultiplier,
+                    UpgradeRuleDefaults.MinAttackCooldown);
             }
 
             enemies.Dispose();

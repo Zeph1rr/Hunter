@@ -72,6 +72,8 @@ namespace Hunter.Presentation.Tribe
         private const float RowSpacing = 3f;
 
         [SerializeField] private Text _nameText;
+        [SerializeField] private Text _suppliesText;
+        [SerializeField] private Text _relicsText;
         [SerializeField] private GameObject _campfireEventIndicator;
         [SerializeField] private TribeBuildingButton[] _buildingButtons = Array.Empty<TribeBuildingButton>();
         [SerializeField] private GameObject _cardRoot;
@@ -141,13 +143,19 @@ namespace Hunter.Presentation.Tribe
 
         private void Update()
         {
-            // Esc закрывает карточку здания, как и кнопка «Закрыть».
-            if (_openBuilding != null &&
-                Keyboard.current != null &&
-                Keyboard.current.escapeKey.wasPressedThisFrame)
+            if (Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            // Esc закрывает карточку здания, а если карточек нет — открывает сохранение и выход.
+            if (_openBuilding != null)
             {
                 CloseCard();
+                return;
             }
+
+            OpenBuilding(BuildingId.RockGate);
         }
 
         /// <summary>Проверяет ссылки префаба один раз и логирует пропуски.</summary>
@@ -159,6 +167,8 @@ namespace Hunter.Presentation.Tribe
             }
 
             if (_nameText == null ||
+                _suppliesText == null ||
+                _relicsText == null ||
                 _campfireEventIndicator == null ||
                 _buildingButtons == null ||
                 _buildingButtons.Length == 0 ||
@@ -215,8 +225,16 @@ namespace Hunter.Presentation.Tribe
                 : EmptyName;
 
             _nameText.text = LocalizationService.Format(NameKey, characterName);
+            RefreshResourceCounters();
             RefreshCampfireIndicator();
             RefreshBuildingButtons();
+        }
+
+        /// <summary>Числа в углу сцены: Припасы и Реликвии текущего забега.</summary>
+        private void RefreshResourceCounters()
+        {
+            _suppliesText.text = (_snapshot != null ? _snapshot.Supplies : 0).ToString();
+            _relicsText.text = (_snapshot != null ? _snapshot.Relics : 0).ToString();
         }
 
         /// <summary>Знак над костром горит, пока событие ждёт ответа.</summary>
@@ -261,12 +279,23 @@ namespace Hunter.Presentation.Tribe
 
         private void OnBuildingClicked(TribeBuildingButton building)
         {
-            if (building == null || !EnsureInitialized())
+            if (building == null)
             {
                 return;
             }
 
-            _openBuilding = building.Id;
+            OpenBuilding(building.Id);
+        }
+
+        /// <summary>Открывает карточку здания и ставит фокус на «Закрыть».</summary>
+        private void OpenBuilding(BuildingId buildingId)
+        {
+            if (!EnsureInitialized())
+            {
+                return;
+            }
+
+            _openBuilding = buildingId;
             _saveFailed = false;
             RefreshCard();
 

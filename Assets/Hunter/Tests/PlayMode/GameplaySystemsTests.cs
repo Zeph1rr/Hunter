@@ -24,6 +24,7 @@ namespace Hunter.Tests.PlayMode
         private const int PickupValue = 5;
         private const float HealPickupDamage = 40f;
         private const float LethalHealth = 1f;
+        private const float LowHealthRatio = 0.25f;
         private const int DebugWave = 5;
         private const int FramesForCombat = 3;
         private const int WalletSupplies = 10;
@@ -573,6 +574,54 @@ namespace Hunter.Tests.PlayMode
             Assert.That(effect.Owner, Is.EqualTo(MeleeEffectOwner.Player));
             Assert.That(effect.Radius, Is.EqualTo(BerserkDefaults.SplashRadius).Within(Tolerance));
             Assert.That(effect.Position.x, Is.EqualTo(MeleePositionX).Within(Tolerance));
+        }
+
+        [Test]
+        public void PlayerAttack_LowHealthShortensCooldown()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth * LowHealthRatio);
+            _scenario.SetPlayerInput(new PlayerInput
+            {
+                Aim = new float2(MeleePositionX, 0f),
+                AttackHeld = true
+            });
+
+            _scenario.Step();
+
+            var attack = _scenario.EntityManager.GetComponentData<AttackStats>(_scenario.PlayerEntity);
+            // Врагом нанесён урон в этом же кадре, поэтому множитель считаем от здоровья до шага.
+            var expectedCooldown = attack.Cooldown /
+                                   CombatMath.BerserkAttackSpeedMultiplier(LowHealthRatio);
+
+            Assert.That(attack.Remaining, Is.EqualTo(expectedCooldown).Within(Tolerance));
+            Assert.That(attack.Remaining, Is.LessThan(attack.Cooldown));
+        }
+
+        [Test]
+        public void PlayerAttack_LowHealthKeepsMinimumCooldown()
+        {
+            _scenario.SetHuntPhase(HuntPhase.WaveActive);
+            _scenario.CreateEnemy(EnemyId.SnowBeast, new float2(MeleePositionX, 0f), false);
+
+            var entityManager = _scenario.EntityManager;
+            var player = _scenario.PlayerEntity;
+            var attack = entityManager.GetComponentData<AttackStats>(player);
+            attack.Cooldown = UpgradeRuleDefaults.MinAttackCooldown;
+            entityManager.SetComponentData(player, attack);
+
+            _scenario.SetPlayerHealth(BerserkDefaults.MaxHealth * LowHealthRatio);
+            _scenario.SetPlayerInput(new PlayerInput
+            {
+                Aim = new float2(MeleePositionX, 0f),
+                AttackHeld = true
+            });
+
+            _scenario.Step();
+
+            attack = entityManager.GetComponentData<AttackStats>(player);
+            Assert.That(attack.Remaining, Is.EqualTo(UpgradeRuleDefaults.MinAttackCooldown).Within(Tolerance));
         }
 
         /// <summary>Снимок характеристик игрока для проверки отладочных улучшений.</summary>
