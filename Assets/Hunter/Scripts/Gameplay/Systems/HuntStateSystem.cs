@@ -106,8 +106,10 @@ namespace Hunter.Gameplay.Systems
                 case HuntPhase.Preparing:
                     if (hunt.StartRequested)
                     {
-                        // Каждый запуск охоты получает новый seed выбора улучшений.
-                        hunt.UpgradeSeed = RollUpgradeSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
+                        // Новый seed меняет состав волн, seed улучшений использует отдельную последовательность.
+                        var elapsedSeconds = SystemAPI.Time.ElapsedTime;
+                        hunt.RandomSeed = RollSeed(hunt.RandomSeed, elapsedSeconds);
+                        hunt.UpgradeSeed = RollSeed(hunt.UpgradeSeed, elapsedSeconds);
 
                         if (!TryBeginDebugWave(ref state, huntEntity, ref hunt, ref wave))
                         {
@@ -472,16 +474,31 @@ namespace Hunter.Gameplay.Systems
         }
 
         /// <summary>
-        /// Перемешивает seed выбора со временем запуска, чтобы наборы карточек
-        /// отличались между забегами. Внутри одной охоты выбор остаётся воспроизводимым.
+        /// Перемешивает seed со временем старта охоты. Для одного значения seed
+        /// генерация остаётся воспроизводимой до следующего старта охоты.
         /// </summary>
-        private static uint RollUpgradeSeed(uint previousSeed, double elapsedSeconds)
+        private static uint RollSeed(uint previousSeed, double elapsedSeconds)
         {
             var timeBits = (uint)(elapsedSeconds * UpgradeRuleDefaults.SeedTimeScale);
             var seed = previousSeed ^ timeBits;
             var random = new Unity.Mathematics.Random(seed == 0u ? UpgradeRuleDefaults.FallbackSeed : seed);
             var rolled = random.NextUInt();
-            return rolled == 0u ? UpgradeRuleDefaults.FallbackSeed : rolled;
+
+            if (rolled == 0u)
+            {
+                return UpgradeRuleDefaults.FallbackSeed;
+            }
+
+            if (rolled == previousSeed)
+            {
+                rolled = previousSeed + UpgradeRuleDefaults.FallbackSeed;
+                if (rolled == 0u)
+                {
+                    return UpgradeRuleDefaults.FallbackSeed;
+                }
+            }
+
+            return rolled;
         }
 
         /// <summary>
@@ -616,7 +633,7 @@ namespace Hunter.Gameplay.Systems
             // Отладочный старт сохраняется и после рестарта: тестировать нужную волну можно повторно.
             hunt.WaveNumber = 0;
             hunt.PhaseTimer = 0f;
-            hunt.UpgradeSeed = RollUpgradeSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
+            hunt.UpgradeSeed = RollSeed(hunt.UpgradeSeed, SystemAPI.Time.ElapsedTime);
             wave.AliveEnemies = 0;
             wave.QueuedEnemies = 0;
             wave.TotalEnemies = 0;

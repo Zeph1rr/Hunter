@@ -13,6 +13,7 @@ namespace Hunter.Gameplay.Components
         public int WaveNumber;
         public int TotalWaves;
         public float PhaseTimer;
+        /// <summary>Seed состава волн; перевыбирается при старте новой охоты.</summary>
         public uint RandomSeed;
         public int BossWaveInterval;
 
@@ -20,8 +21,7 @@ namespace Hunter.Gameplay.Components
         public bool WaveGenerationPending;
 
         /// <summary>
-        /// Seed выбора улучшений. Перевыбирается при старте и рестарте охоты,
-        /// чтобы каждый забег предлагал другой набор карточек.
+        /// Отдельный seed выбора улучшений. Перевыбирается при старте и рестарте охоты.
         /// </summary>
         public uint UpgradeSeed;
 
